@@ -307,6 +307,11 @@
     cursor: pointer;
     transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
   }
+  .dropzone.loaded {
+    border-style: solid;
+    border-color: rgba(0, 122, 255, 0.35);
+    background: var(--accent-soft);
+  }
   .dropzone:hover, .dropzone.dragover {
     border-color: var(--accent);
     background: var(--accent-soft);
@@ -331,14 +336,104 @@
     font-weight: 600;
     padding: 2px 7px;
     border-radius: 999px;
-    background: var(--accent-soft);
-    color: var(--accent);
+    background: var(--surface-hover);
+    color: var(--label-secondary);
     flex-shrink: 0;
+  }
+  .dropzone.loaded .dz-badge {
+    background: var(--accent);
+    color: #fff;
   }
   .dz-sub {
     font-size: 11.5px;
     color: var(--label-secondary);
     margin-top: 4px;
+  }
+
+  /* Empty State Overlay inside 3D Viewport */
+  .empty-state {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 5;
+    transition: opacity 0.2s ease;
+  }
+  .empty-state.hidden {
+    opacity: 0;
+    pointer-events: none;
+    display: none;
+  }
+  .empty-card {
+    pointer-events: auto;
+    width: 420px;
+    max-width: calc(100% - 40px);
+    padding: 28px 26px;
+    border-radius: 22px;
+    text-align: center;
+    background: var(--glass-pill);
+    backdrop-filter: blur(32px) saturate(190%);
+    -webkit-backdrop-filter: blur(32px) saturate(190%);
+    border: 1px solid var(--glass-border);
+    box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-window);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .empty-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 15px;
+    background: linear-gradient(145deg, rgba(10, 132, 255, 0.18), rgba(88, 86, 214, 0.22));
+    border: 1px solid rgba(10, 132, 255, 0.28);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+    font-size: 24px;
+  }
+  .empty-card h3 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  .empty-card p {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--label-secondary);
+  }
+  .empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 6px;
+    width: 100%;
+  }
+  .empty-actions .primary-btn {
+    width: auto;
+    padding: 8px 15px;
+    font-size: 12.5px;
+  }
+  .empty-hits {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 28px 18px;
+    color: var(--label-tertiary);
+    font-size: 12px;
+    gap: 6px;
+  }
+  .hud-score.hidden, .hud-legend.hidden, .hud-dock.hidden {
+    display: none;
   }
 
   /* Apple Segmented Control */
@@ -863,27 +958,30 @@
         <div>
           <div class="section-label">
             <span>Query Ligand</span>
-            <button class="glass-btn" id="btnResetDemo" style="padding:2px 8px;font-size:10.5px;">NSAID Demo</button>
+            <div style="display:flex;gap:5px;">
+              <button class="glass-btn" id="btnClearAll" style="padding:2px 8px;font-size:10.5px;">Clear</button>
+              <button class="glass-btn" id="btnLoadDemo" style="padding:2px 8px;font-size:10.5px;">NSAID Demo</button>
+            </div>
           </div>
           <label class="dropzone" id="dzQuery">
-            <input type="file" id="fileQuery" accept=".sdf,.mol,.mol2" />
+            <input type="file" id="fileQuery" accept=".sdf,.mol,.mol2,.gz" />
             <div class="dz-header">
-              <span class="dz-title" id="queryFileName">Ibuprofen (COX-1/2 Query)</span>
-              <span class="dz-badge" id="queryBadge">SDF</span>
+              <span class="dz-title" id="queryFileName">Upload Query Ligand…</span>
+              <span class="dz-badge" id="queryBadge">Empty</span>
             </div>
-            <div class="dz-sub" id="querySub">Drop .sdf or .mol2 file, or click to browse</div>
+            <div class="dz-sub" id="querySub">Drop .sdf, .mol2, or .gz — or click to browse</div>
           </label>
         </div>
 
         <div>
           <div class="section-label"><span>Conformer Library</span></div>
           <label class="dropzone" id="dzLib">
-            <input type="file" id="fileLib" accept=".sdf,.mol,.mol2" />
+            <input type="file" id="fileLib" accept=".sdf,.mol,.mol2,.gz" multiple />
             <div class="dz-header">
-              <span class="dz-title" id="libFileName">NSAID Scaffold-Hop Panel</span>
-              <span class="dz-badge" id="libBadge">6 confs</span>
+              <span class="dz-title" id="libFileName">Upload Ligand Library…</span>
+              <span class="dz-badge" id="libBadge">Empty</span>
             </div>
-            <div class="dz-sub" id="libSub">Drop multi-conformer .sdf / .mol2 library</div>
+            <div class="dz-sub" id="libSub">Drop .sdf, .mol2, or .gz (multiple files supported)</div>
           </label>
         </div>
 
@@ -925,8 +1023,8 @@
           </div>
         </div>
 
-        <button class="primary-btn" id="btnRunScreen">
-          <span>▶ Screen &amp; Align in Rust</span>
+        <button class="primary-btn" id="btnRunScreen" disabled>
+          <span>Upload Query &amp; Library to Screen</span>
         </button>
 
         <div>
@@ -957,8 +1055,25 @@
     <section class="viewport-panel">
       <canvas id="molCanvas"></canvas>
 
+      <!-- Clean Apple Liquid Glass Empty State (shown until user uploads or loads NSAID Demo) -->
+      <div class="empty-state" id="emptyState">
+        <div class="empty-card">
+          <div class="empty-icon">⬡</div>
+          <h3>Ready to Screen 3D Ligands</h3>
+          <p>
+            Upload your 3D query ligand and conformer library (<code>.sdf</code>, <code>.mol2</code>, or <code>.gz</code>)
+            to run analytical Gaussian shape &amp; pharmacophore alignment, or explore the built-in COX-1/2 NSAID scaffold-hopping demo.
+          </p>
+          <div class="empty-actions">
+            <button class="primary-btn" id="btnEmptyQuery">↑ Upload Query</button>
+            <button class="primary-btn" id="btnEmptyLib" style="background:#5856d6;box-shadow:0 6px 18px rgba(88,86,214,0.32);">↑ Upload Library</button>
+            <button class="glass-btn" id="btnEmptyDemo">Load NSAID Demo</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Floating Top-Left Score HUD -->
-      <div class="hud-score">
+      <div class="hud-score hidden" id="hudScore">
         <div class="hud-hit-name">
           <span class="hud-rank-tag tabular" id="hudRank">#1</span>
           <span id="hudHitName">Loading…</span>
@@ -974,10 +1089,10 @@
       </div>
 
       <!-- Floating Top-Right Interactive Pharmacophore Legend -->
-      <div class="hud-legend" id="phLegend"></div>
+      <div class="hud-legend hidden" id="phLegend"></div>
 
       <!-- Floating Bottom Liquid Glass Action Dock -->
-      <div class="hud-dock">
+      <div class="hud-dock hidden" id="hudDock">
         <button class="dock-btn active" id="togQuery">Query</button>
         <button class="dock-btn active" id="togHit">Aligned Hit</button>
         <button class="dock-btn active" id="togCloud">Gaussian Cloud</button>
@@ -993,7 +1108,10 @@
     <aside class="panel">
       <div class="panel-header">
         <h2>Ranked Hits</h2>
-        <span class="count-pill tabular" id="hitsCount">0 hits</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button class="glass-btn" id="btnExportTsv" style="padding:2px 8px;font-size:10.5px;display:none;">TSV</button>
+          <span class="count-pill tabular" id="hitsCount">0 hits</span>
+        </div>
       </div>
 
       <div class="hits-list" id="hitsList"></div>
@@ -1175,24 +1293,144 @@
     });
   }
 
-  function setupDropzone(dzId, inputId, onLoad) {
+  async function readMolecularFile(file) {
+    const lower = file.name.toLowerCase();
+    const isGz = lower.endsWith(".gz");
+    const stem = isGz ? lower.slice(0, -3) : lower;
+    const fmt = stem.endsWith(".mol2") ? "mol2" : "sdf";
+    if (isGz) {
+      if (typeof DecompressionStream === "undefined") {
+        throw new Error("Browser does not support .gz decompression; please upload uncompressed .sdf/.mol2");
+      }
+      const stream = file.stream().pipeThrough(new DecompressionStream("gzip"));
+      const text = await new Response(stream).text();
+      return { name: file.name, fmt, text };
+    }
+    const text = await file.text();
+    return { name: file.name, fmt, text };
+  }
+
+  function setupDropzone(dzId, inputId, allowMultiple, onLoad) {
     const dz = $(dzId);
     const input = $(inputId);
-    const readFile = (file) => {
-      if (!file) return;
-      const fmt = file.name.toLowerCase().endsWith(".mol2") ? "mol2" : "sdf";
-      const reader = new FileReader();
-      reader.onload = () => onLoad(file.name, fmt, String(reader.result || ""));
-      reader.readAsText(file);
+    const handleFiles = async (fileList) => {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+      try {
+        if (!allowMultiple) {
+          const parsed = await readMolecularFile(files[0]);
+          onLoad(parsed.name, parsed.fmt, parsed.text, 1);
+        } else {
+          const loaded = [];
+          for (const f of files) loaded.push(await readMolecularFile(f));
+          const fmt = loaded[0].fmt;
+          const combined = loaded.map((x) => x.text.trimEnd()).join("\n");
+          const label = loaded.length === 1 ? loaded[0].name : `${loaded.length} files (${loaded[0].name}…)`;
+          onLoad(label, fmt, combined, loaded.length);
+        }
+      } catch (err) {
+        showToast(`Upload error: ${err.message}`);
+      } finally {
+        input.value = "";
+      }
     };
-    input.addEventListener("change", () => readFile(input.files[0]));
+    input.addEventListener("change", () => handleFiles(input.files));
     dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
     dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
     dz.addEventListener("drop", (e) => {
       e.preventDefault();
       dz.classList.remove("dragover");
-      readFile(e.dataTransfer.files[0]);
+      handleFiles(e.dataTransfer.files);
     });
+  }
+
+  function syncUiState() {
+    const hasQuery = Boolean(state.queryText && state.queryText.trim());
+    const hasLib = Boolean(state.libText && state.libText.trim());
+    const hasResults = Boolean(state.queryMol);
+
+    $("dzQuery").classList.toggle("loaded", hasQuery);
+    $("dzLib").classList.toggle("loaded", hasLib);
+
+    const btn = $("btnRunScreen");
+    btn.disabled = !(hasQuery && hasLib);
+    if (hasQuery && hasLib) {
+      btn.innerHTML = "<span>▶ Screen &amp; Align in Rust</span>";
+    } else if (hasQuery) {
+      btn.innerHTML = "<span>Upload Library to Screen</span>";
+    } else if (hasLib) {
+      btn.innerHTML = "<span>Upload Query to Screen</span>";
+    } else {
+      btn.innerHTML = "<span>Upload Query &amp; Library to Screen</span>";
+    }
+
+    $("emptyState").classList.toggle("hidden", hasResults);
+    $("hudScore").classList.toggle("hidden", !hasResults);
+    $("phLegend").classList.toggle("hidden", !hasResults);
+    $("hudDock").classList.toggle("hidden", !hasResults);
+    $("btnExportTsv").style.display = state.hits.length ? "inline-flex" : "none";
+  }
+
+  function renderEmptyHits() {
+    $("hitsCount").textContent = "0 hits";
+    $("hitsList").innerHTML = `
+      <div class="empty-hits">
+        <div style="font-size:20px;opacity:0.45;">◎</div>
+        <div style="font-weight:600;color:var(--label-secondary);">No screening results yet</div>
+        <div>Upload a 3D query &amp; library or click <strong>NSAID Demo</strong> to begin.</div>
+      </div>
+    `;
+    $("inspShape").textContent = "—";
+    $("inspColor").textContent = "—";
+    $("inspRefTv").textContent = "—";
+    $("inspFitTv").textContent = "—";
+    $("inspAtoms").textContent = "—";
+    $("inspFeatures").innerHTML = "";
+    $("teleEval").textContent = "—";
+    $("telePruned").textContent = "—";
+    $("teleTime").textContent = "—";
+    $("teleCps").textContent = "—";
+  }
+
+  function clearWorkspace(silent = false) {
+    state.queryText = "";
+    state.queryFormat = "sdf";
+    state.libText = "";
+    state.libFormat = "sdf";
+    state.queryMol = null;
+    state.hits = [];
+    state.selectedIdx = 0;
+    state.minScore = 0;
+    $("rngMinScore").value = "0";
+    $("lblMinScore").textContent = "0.00";
+    $("queryFileName").textContent = "Upload Query Ligand…";
+    $("queryBadge").textContent = "Empty";
+    $("querySub").textContent = "Drop .sdf, .mol2, or .gz — or click to browse";
+    $("libFileName").textContent = "Upload Ligand Library…";
+    $("libBadge").textContent = "Empty";
+    $("libSub").textContent = "Drop .sdf, .mol2, or .gz (multiple files supported)";
+    renderEmptyHits();
+    syncUiState();
+    if (!silent) showToast("Cleared workspace");
+  }
+
+  function loadNsaidDemo() {
+    state.queryText = state.defaultQuerySdf;
+    state.queryFormat = "sdf";
+    state.libText = state.defaultLibSdf;
+    state.libFormat = "sdf";
+    state.minScore = 0;
+    $("rngMinScore").value = "0";
+    $("lblMinScore").textContent = "0.00";
+    $("queryFileName").textContent = "Ibuprofen (COX-1/2 Query)";
+    $("queryBadge").textContent = "SDF";
+    $("querySub").textContent = "Loaded built-in COX-1/2 query";
+    $("libFileName").textContent = "NSAID Scaffold-Hop Panel";
+    $("libBadge").textContent = "6 confs";
+    $("libSub").textContent = "Loaded 6 NSAID & decoy conformers";
+    syncUiState();
+    showToast("Loaded COX-1/2 NSAID demo dataset");
+    runScreen();
   }
 
   function computeCameraBounds() {
@@ -1291,6 +1529,10 @@
   }
 
   async function runScreen() {
+    if (!state.queryText.trim() || !state.libText.trim()) {
+      syncUiState();
+      return;
+    }
     const btn = $("btnRunScreen");
     btn.disabled = true;
     btn.innerHTML = "<span>Screening in Rust…</span>";
@@ -1323,11 +1565,11 @@
       $("libBadge").textContent = `${data.total_conformers} confs`;
 
       renderHitsList();
+      syncUiState();
     } catch (e) {
       showToast(`Error: ${e.message}`);
     } finally {
-      btn.disabled = false;
-      btn.innerHTML = "<span>▶ Screen &amp; Align in Rust</span>";
+      syncUiState();
     }
   }
 
@@ -1649,45 +1891,63 @@
   // Wire Controls & Boot
   $("themeLight").addEventListener("click", () => applyTheme("light"));
   $("themeDark").addEventListener("click", () => applyTheme("dark"));
-  setupSegmented("segOptMode", (v) => { state.optMode = v; runScreen(); });
-  setupSegmented("segStarts", (v) => { state.starts = Number(v); runScreen(); });
-  $("selMetric").addEventListener("change", (e) => { state.metric = e.target.value; runScreen(); });
+  setupSegmented("segOptMode", (v) => { state.optMode = v; if (state.queryText && state.libText) runScreen(); });
+  setupSegmented("segStarts", (v) => { state.starts = Number(v); if (state.queryText && state.libText) runScreen(); });
+  $("selMetric").addEventListener("change", (e) => { state.metric = e.target.value; if (state.queryText && state.libText) runScreen(); });
   $("rngMinScore").addEventListener("input", (e) => {
     state.minScore = Number(e.target.value);
     $("lblMinScore").textContent = state.minScore.toFixed(2);
   });
-  $("rngMinScore").addEventListener("change", () => runScreen());
+  $("rngMinScore").addEventListener("change", () => { if (state.queryText && state.libText) runScreen(); });
   $("btnRunScreen").addEventListener("click", () => runScreen());
 
-  setupDropzone("dzQuery", "fileQuery", (name, fmt, txt) => {
+  // Empty-state quick upload buttons trigger the hidden file inputs directly
+  $("btnEmptyQuery").addEventListener("click", () => $("fileQuery").click());
+  $("btnEmptyLib").addEventListener("click", () => $("fileLib").click());
+  $("btnEmptyDemo").addEventListener("click", () => loadNsaidDemo());
+  $("btnLoadDemo").addEventListener("click", () => loadNsaidDemo());
+  $("btnClearAll").addEventListener("click", () => clearWorkspace(false));
+
+  $("btnExportTsv").addEventListener("click", () => {
+    if (!state.hits.length) return;
+    const header = "Rank\tName\tMolecule\tTanimotoCombo\tShapeTanimoto\tColorTanimoto\tRefTverskyCombo\tFitTverskyCombo";
+    const rows = state.hits.map((h) => [
+      h.rank,
+      h.name,
+      h.mol_name,
+      h.scores.tanimoto_combo.toFixed(4),
+      h.scores.shape_tanimoto.toFixed(4),
+      h.scores.color_tanimoto.toFixed(4),
+      h.scores.ref_tversky_combo.toFixed(4),
+      h.scores.fit_tversky_combo.toFixed(4),
+    ].join("\t"));
+    const blob = new Blob([[header, ...rows].join("\n") + "\n"], { type: "text/tab-separated-values" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "pandarocs_hits.tsv";
+    a.click();
+    showToast(`Exported ${state.hits.length} hits to pandarocs_hits.tsv`);
+  });
+
+  setupDropzone("dzQuery", "fileQuery", false, (name, fmt, txt) => {
     state.queryText = txt;
     state.queryFormat = fmt;
     $("queryFileName").textContent = name;
     $("queryBadge").textContent = fmt.toUpperCase();
+    $("querySub").textContent = "Query ready — click or drop to replace";
+    syncUiState();
     showToast(`Loaded query: ${name}`);
-    runScreen();
+    if (state.libText.trim()) runScreen();
   });
-  setupDropzone("dzLib", "fileLib", (name, fmt, txt) => {
+  setupDropzone("dzLib", "fileLib", true, (name, fmt, txt, count) => {
     state.libText = txt;
     state.libFormat = fmt;
     $("libFileName").textContent = name;
+    $("libBadge").textContent = count > 1 ? `${count} files` : fmt.toUpperCase();
+    $("libSub").textContent = "Library ready — click or drop to replace";
+    syncUiState();
     showToast(`Loaded library: ${name}`);
-    runScreen();
-  });
-
-  $("btnResetDemo").addEventListener("click", () => {
-    state.queryText = state.defaultQuerySdf;
-    state.queryFormat = "sdf";
-    state.libText = state.defaultLibSdf;
-    state.libFormat = "sdf";
-    state.minScore = 0;
-    $("rngMinScore").value = "0";
-    $("lblMinScore").textContent = "0.00";
-    $("queryFileName").textContent = "Ibuprofen (COX-1/2 Query)";
-    $("queryBadge").textContent = "SDF";
-    $("libFileName").textContent = "NSAID Scaffold-Hop Panel";
-    showToast("Restored COX-1/2 NSAID demo dataset");
-    runScreen();
+    if (state.queryText.trim()) runScreen();
   });
 
   async function init() {
@@ -1696,14 +1956,14 @@
     resizeCanvas();
     requestAnimationFrame(drawScene);
 
+    // Start clean/blank so users can upload their own ligands first
+    clearWorkspace(true);
+
     const resp = await fetch("/api/status");
     const status = await resp.json();
     $("hwSummary").textContent = `${status.simd_backend} • ${status.threads} Threads`;
     state.defaultQuerySdf = status.default_query_sdf;
     state.defaultLibSdf = status.default_library_sdf;
-    state.queryText = status.default_query_sdf;
-    state.libText = status.default_library_sdf;
-    await runScreen();
   }
 
   init();
