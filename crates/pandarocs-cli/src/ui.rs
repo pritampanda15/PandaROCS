@@ -21,6 +21,7 @@ use crate::synthesize_druglike_molecule;
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 const DEFAULT_QUERY_SDF: &str = include_str!("../../../examples/data/ibuprofen_query.sdf");
 const DEFAULT_PANEL_SDF: &str = include_str!("../../../examples/data/nsaid_panel.sdf");
+const DEFAULT_POCKET_PDB: &str = include_str!("../../../examples/data/cox2_pocket_demo.pdb");
 
 #[derive(Deserialize)]
 struct ScreenRequest {
@@ -323,6 +324,7 @@ fn handle_connection(mut stream: TcpStream) -> Result<()> {
                 "threads": rayon::current_num_threads(),
                 "default_query_sdf": DEFAULT_QUERY_SDF,
                 "default_library_sdf": DEFAULT_PANEL_SDF,
+                "default_pocket_pdb": DEFAULT_POCKET_PDB,
                 "default_color_weights": ColorForceField::implicit_mills_dean().weights,
             });
             let json = serde_json::to_vec(&payload)?;

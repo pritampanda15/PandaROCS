@@ -669,7 +669,10 @@
         <div>
           <div class="section-label">
             <span>Receptor Pocket (Optional)</span>
-            <button class="glass-btn" id="btnClearReceptor" style="padding:1px 7px;font-size:10px;display:none;">Remove</button>
+            <div style="display:flex;gap:4px;">
+              <button class="glass-btn" id="btnLoadPocketDemo" style="padding:1px 7px;font-size:10px;">COX-2 Demo</button>
+              <button class="glass-btn" id="btnClearReceptor" style="padding:1px 7px;font-size:10px;display:none;">Remove</button>
+            </div>
           </div>
           <label class="dropzone" id="dzReceptor">
             <input type="file" id="fileReceptor" accept=".pdb,.cif,.mmcif" />
@@ -951,6 +954,7 @@
     theme: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
     defaultQuerySdf: "",
     defaultLibSdf: "",
+    defaultPocketPdb: "",
     queryText: "",
     queryFormat: "sdf",
     libSource: "upload", // "upload" | "prodb"
@@ -1530,9 +1534,15 @@
 
     for (const it of items) {
       if (it.type === "pocket") {
-        ctx.fillStyle = isDark ? "rgba(255, 69, 58, 0.04)" : "rgba(255, 59, 48, 0.04)";
-        ctx.strokeStyle = isDark ? "rgba(255, 69, 58, 0.20)" : "rgba(255, 59, 48, 0.22)";
-        ctx.lineWidth = 0.8;
+        const pg = ctx.createRadialGradient(
+          it.sx - it.rad * 0.25, it.sy - it.rad * 0.25, it.rad * 0.05,
+          it.sx, it.sy, it.rad
+        );
+        pg.addColorStop(0, isDark ? "rgba(255, 110, 100, 0.14)" : "rgba(255, 75, 65, 0.14)");
+        pg.addColorStop(1, "rgba(255, 59, 48, 0.015)");
+        ctx.fillStyle = pg;
+        ctx.strokeStyle = isDark ? "rgba(255, 85, 75, 0.34)" : "rgba(235, 55, 45, 0.32)";
+        ctx.lineWidth = 0.95;
         ctx.beginPath();
         ctx.arc(it.sx, it.sy, it.rad, 0, Math.PI * 2);
         ctx.fill();
@@ -1817,6 +1827,17 @@
   $("btnLoadDemo").addEventListener("click", () => loadNsaidDemo());
   $("btnClearAll").addEventListener("click", () => clearWorkspace(false));
 
+  $("btnLoadPocketDemo").addEventListener("click", () => {
+    state.receptorText = state.defaultPocketPdb;
+    state.receptorFormat = "pdb";
+    $("recFileName").textContent = "COX-2 Active Site";
+    $("recBadge").textContent = "PDB";
+    $("recSub").textContent = "COX-2 pocket exclusion active during BFGS";
+    syncUiState();
+    showToast("Loaded COX-2 3D receptor pocket");
+    if (state.queryText.trim() && hasValidLibrary()) runScreen();
+  });
+
   $("btnClearReceptor").addEventListener("click", () => {
     state.receptorText = "";
     state.exclusionSpheres = [];
@@ -1869,6 +1890,7 @@
     $("hwSummary").textContent = `${status.simd_backend} • ${status.threads} Threads`;
     state.defaultQuerySdf = status.default_query_sdf;
     state.defaultLibSdf = status.default_library_sdf;
+    state.defaultPocketPdb = status.default_pocket_pdb || "";
     if (Array.isArray(status.default_color_weights) && status.default_color_weights.length === 6) {
       state.colorWeights = status.default_color_weights;
       renderWeightSliders();
