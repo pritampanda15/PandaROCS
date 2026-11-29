@@ -413,6 +413,53 @@
   .hud-sub-scores span { color: var(--label-secondary); }
   .hud-sub-scores strong { color: var(--label-primary); font-family: var(--font-mono); }
 
+  .hud-potency {
+    display: flex; flex-direction: column; gap: 3px;
+    margin-top: 7px; padding-top: 7px;
+    border-top: 0.5px solid var(--glass-border);
+  }
+  .hud-potency-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .hud-ic50 {
+    font-size: 13.5px; font-weight: 700; font-family: var(--font-mono);
+    color: var(--green); letter-spacing: -0.02em;
+  }
+  .hud-potency-sub {
+    font-size: 10.5px; color: var(--label-secondary); font-family: var(--font-mono);
+  }
+  .ad-pill {
+    font-size: 9.5px; font-weight: 650; padding: 2px 7px; border-radius: 999px;
+    letter-spacing: 0.01em; white-space: nowrap;
+  }
+  .ad-high { background: rgba(52, 199, 89, 0.16); color: var(--green); border: 0.5px solid rgba(52, 199, 89, 0.38); }
+  .ad-moderate { background: var(--amber-bg); color: var(--amber-text); border: 0.5px solid rgba(255, 149, 0, 0.38); }
+  .ad-low { background: rgba(255, 59, 48, 0.16); color: var(--red); border: 0.5px solid rgba(255, 59, 48, 0.38); }
+
+  .hit-ic50-pill {
+    font-size: 10px; font-weight: 650; font-family: var(--font-mono);
+    padding: 1.5px 6.5px; border-radius: 999px;
+    background: rgba(52, 199, 89, 0.14); color: var(--green);
+    border: 0.5px solid rgba(52, 199, 89, 0.32);
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .hit-ic50-pill.mod { background: var(--amber-bg); color: var(--amber-text); border-color: rgba(255, 149, 0, 0.34); }
+  .hit-ic50-pill.low { background: rgba(255, 59, 48, 0.14); color: var(--red); border-color: rgba(255, 59, 48, 0.34); }
+
+  .qsar-kpi-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+  }
+  .qsar-plot-wrap {
+    border-radius: 14px; padding: 10px;
+    background: var(--surface-subtle);
+    border: 0.5px solid var(--glass-border);
+  }
+  .qsar-note {
+    font-size: 11px; line-height: 1.45; color: var(--label-secondary);
+    padding: 8px 10px; border-radius: 10px;
+    background: var(--surface-subtle); border: 0.5px solid var(--glass-border);
+  }
+
   .hud-legend {
     position: absolute; top: 14px; right: 14px;
     display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; max-width: 270px;
@@ -506,7 +553,10 @@
     padding: 11px 13px 13px;
     background: var(--surface-subtle);
     display: flex; flex-direction: column; gap: 9px;
+    max-height: 48%; overflow-y: auto;
   }
+  .inspector::-webkit-scrollbar { width: 5px; }
+  .inspector::-webkit-scrollbar-thumb { background: rgba(128,128,128,0.25); border-radius: 999px; }
   .metric-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
   .metric-box {
     border-radius: 10px; padding: 7px 9px;
@@ -603,6 +653,9 @@
     </div>
 
     <div class="titlebar-right">
+      <button class="glass-btn" id="btnOpenPotency" title="Inspect 3D-ROCS Gaussian Process potency model &amp; LOO-CV parity plot">
+        🧪 Potency
+      </button>
       <button class="glass-btn" id="btnOpenWeights" title="Customize ROCS Mills-Dean pharmacophore weights">
         ⚙ Weights
       </button>
@@ -689,6 +742,24 @@
             </div>
             <input type="range" class="apple-slider" id="rngClashWeight" min="0" max="2.0" step="0.1" value="0.5" />
           </div>
+        </div>
+
+        <div>
+          <div class="section-label">
+            <span>Potency Model (pIC50 / IC50)</span>
+            <div style="display:flex;gap:4px;">
+              <button class="glass-btn" id="btnLoadSarDemo" style="padding:1px 7px;font-size:10px;">COX-2 SAR Demo</button>
+              <button class="glass-btn" id="btnClearSar" style="padding:1px 7px;font-size:10px;display:none;">Remove</button>
+            </div>
+          </div>
+          <label class="dropzone" id="dzSar">
+            <input type="file" id="fileSar" accept=".sdf,.gz" />
+            <div class="dz-header">
+              <span class="dz-title" id="sarFileName">Add Labeled SAR (.sdf)</span>
+              <span class="dz-badge" id="sarBadge">Off</span>
+            </div>
+            <div class="dz-sub" id="sarSub">3D-GP predicts IC50, pIC50 ± σ &amp; ΔG from alignment</div>
+          </label>
         </div>
 
         <div class="control-row" id="consensusRow" style="display:none;">
@@ -794,6 +865,13 @@
           <div><span>Color</span> <strong id="hudColor">—</strong></div>
           <div id="hudClashWrap" style="display:none;"><span>Clash</span> <strong id="hudClash" style="color:var(--red);">0.00</strong></div>
         </div>
+        <div class="hud-potency" id="hudPotencyWrap" style="display:none;">
+          <div class="hud-potency-top">
+            <span class="hud-ic50 tabular" id="hudIc50">IC50 —</span>
+            <span class="ad-pill ad-high" id="hudAd">AD: High</span>
+          </div>
+          <div class="hud-potency-sub tabular" id="hudPic50Sub">pIC50 — ± — • ΔG — kcal/mol</div>
+        </div>
       </div>
 
       <!-- Floating Top-Right Pharmacophore Filter Chips -->
@@ -864,9 +942,86 @@
           <div class="section-label" style="margin-bottom:4px;"><span>Pocket Residue Map</span></div>
           <div class="feature-counts" id="inspContacts"></div>
         </div>
+        <div id="inspPotencyWrap" style="display:none;">
+          <div class="section-label" style="margin-bottom:4px;">
+            <span>Predicted Potency (3D-GP)</span>
+            <span class="ad-pill ad-high" id="inspAd">High</span>
+          </div>
+          <div class="metric-grid tabular">
+            <div class="metric-box">
+              <div class="metric-k">Pred IC50</div>
+              <div class="metric-v" id="inspIc50" style="color:var(--green);">—</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-k">Pred pIC50 (± σ)</div>
+              <div class="metric-v" id="inspPic50">—</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-k">Est. ΔG (kcal/mol)</div>
+              <div class="metric-v" id="inspDg">—</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-k">Nearest Train</div>
+              <div class="metric-v" id="inspNearest" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">—</div>
+            </div>
+          </div>
+        </div>
       </div>
     </aside>
   </main>
+</div>
+
+<!-- 3D-ROCS Gaussian Process Potency & LOO-CV Parity Plot Sheet -->
+<div class="modal-backdrop" id="potencyModal">
+  <div class="modal-sheet" style="width:580px;">
+    <div class="modal-head">
+      <h3>3D-ROCS Potency Model (LOO-CV)</h3>
+      <button class="glass-btn" id="btnClosePotency">Done</button>
+    </div>
+    <div id="potencyEmptyView" style="display:flex;flex-direction:column;gap:12px;">
+      <div style="font-size:12.5px;color:var(--label-secondary);line-height:1.5;">
+        Upload a 3D training <code>.sdf</code> containing experimental <code>&lt;pIC50&gt;</code>, <code>&lt;pKi&gt;</code>, or <code>&lt;IC50_nM&gt;</code> tags (≥ 4 compounds).
+        PandaROCS trains a positive-definite 3D shape + pharmacophore Gaussian Process with exact Leave-One-Out Cross-Validation and predicts
+        <code>pIC50 ± σ</code>, <code>IC50</code>, <code>ΔG</code>, and Applicability Domain for every aligned conformer.
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="primary-btn" id="btnModalLoadSarDemo">🧪 Load COX-2 SAR Demo (12 Compounds)</button>
+        <button class="glass-btn" id="btnModalUploadSar" style="border-radius:12px;padding:9px 14px;">↑ Upload SAR .sdf</button>
+      </div>
+    </div>
+    <div id="potencyActiveView" style="display:none;flex-direction:column;gap:12px;">
+      <div class="qsar-kpi-grid tabular">
+        <div class="metric-box">
+          <div class="metric-k">LOO Q²</div>
+          <div class="metric-v" id="qsarQ2" style="color:var(--green);">—</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-k">LOO RMSE</div>
+          <div class="metric-v" id="qsarRmse">—</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-k">LOO MAE</div>
+          <div class="metric-v" id="qsarMae">—</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-k">Spearman ρ</div>
+          <div class="metric-v" id="qsarRho" style="color:var(--accent);">—</div>
+        </div>
+      </div>
+      <div class="qsar-plot-wrap">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11px;color:var(--label-secondary);">
+          <span><strong>Observed vs. LOO-CV Predicted pIC50</strong> (±0.5 log band, ±1σ bars)</span>
+          <span class="tabular" id="qsarTrainMeta">N = 0</span>
+        </div>
+        <svg id="qsarParitySvg" viewBox="0 0 520 265" style="width:100%;height:auto;display:block;"></svg>
+      </div>
+      <div class="qsar-note">
+        <strong>Scientific Scope:</strong> Predictions are calibrated from 3D Gaussian shape + pharmacophore alignment against the loaded SAR series
+        (plus receptor pocket steric clash penalties when active). Compounds with <code>AD: Low</code> (nearest training <code>TanimotoCombo &lt; 0.95</code>)
+        represent scaffold extrapolations and carry widened posterior uncertainty <code>± σ</code>.
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- vROCS Custom Pharmacophore Feature Weight Editor Sheet -->
@@ -959,6 +1114,7 @@
     defaultQuerySdf: "",
     defaultLibSdf: "",
     defaultPocketPdb: "",
+    defaultSarSdf: "",
     queryText: "",
     queryFormat: "sdf",
     libSource: "upload", // "upload" | "prodb"
@@ -968,6 +1124,9 @@
     prodbLoaded: false,
     receptorText: "",
     receptorFormat: "pdb",
+    sarTrainText: "",
+    sarTrainName: "",
+    qsarCv: null,
     clashWeight: 0.5,
     optMode: "combo",
     starts: 4,
@@ -1123,11 +1282,15 @@
     const hasLib = hasValidLibrary();
     const hasResults = state.queries3d.length > 0;
     const hasRec = Boolean(state.receptorText && state.receptorText.trim());
+    const hasSar = Boolean(state.sarTrainText && state.sarTrainText.trim());
 
     $("dzQuery").classList.toggle("loaded", hasQuery);
     $("dzLib").classList.toggle("loaded", state.libSource === "upload" && hasLib);
     $("dzReceptor").classList.toggle("loaded", hasRec);
+    $("dzSar").classList.toggle("loaded", hasSar);
     $("btnClearReceptor").style.display = hasRec ? "inline-flex" : "none";
+    $("btnClearSar").style.display = hasSar ? "inline-flex" : "none";
+    $("btnOpenPotency").classList.toggle("active", Boolean(state.qsarCv));
     $("clashControlRow").style.display = hasRec ? "flex" : "none";
     $("togPocket").style.display = state.pocketResidues.length ? "inline-flex" : "none";
     $("consensusRow").style.display = state.queries3d.length > 1 ? "flex" : "none";
@@ -1173,6 +1336,8 @@
     $("inspFeatures").innerHTML = "";
     $("inspContacts").innerHTML = "";
     $("inspContactsWrap").style.display = "none";
+    $("inspPotencyWrap").style.display = "none";
+    $("hudPotencyWrap").style.display = "none";
     $("teleEval").textContent = "—";
     $("telePruned").textContent = "—";
     $("teleTime").textContent = "—";
@@ -1187,6 +1352,9 @@
     state.prodbPath = "";
     state.prodbLoaded = false;
     state.receptorText = "";
+    state.sarTrainText = "";
+    state.sarTrainName = "";
+    state.qsarCv = null;
     state.queries3d = [];
     state.pocketResidues = [];
     state.hits = [];
@@ -1208,6 +1376,10 @@
     $("recFileName").textContent = "Add Pocket Exclusion (.pdb/.cif)";
     $("recBadge").textContent = "Off";
     $("recSub").textContent = "Penalizes steric clashes into protein walls";
+    $("sarFileName").textContent = "Add Labeled SAR (.sdf)";
+    $("sarBadge").textContent = "Off";
+    $("sarSub").textContent = "3D-GP predicts IC50, pIC50 ± σ & ΔG from alignment";
+    renderQsarModal();
     renderEmptyHits();
     syncUiState();
     if (!silent) showToast("Cleared workspace");
@@ -1274,6 +1446,8 @@
       $("hudShape").textContent = "—";
       $("hudColor").textContent = "—";
       $("hudClashWrap").style.display = "none";
+      $("hudPotencyWrap").style.display = "none";
+      $("inspPotencyWrap").style.display = "none";
       return;
     }
     $("hudRank").textContent = `#${hit.rank}`;
@@ -1286,6 +1460,31 @@
       $("hudClash").textContent = hit.scores.clash_score.toFixed(3);
     } else {
       $("hudClashWrap").style.display = "none";
+    }
+
+    // 3D-ROCS Gaussian Process Potency Readout (HUD + Inspector)
+    const pot = hit.potency;
+    if (pot) {
+      const adClass = pot.applicability === "High"
+        ? "ad-high"
+        : (pot.applicability === "Moderate" ? "ad-moderate" : "ad-low");
+      $("hudPotencyWrap").style.display = "flex";
+      $("hudIc50").textContent = `IC50 ${pot.pred_ic50_display}`;
+      $("hudAd").className = `ad-pill ${adClass}`;
+      $("hudAd").textContent = `AD: ${pot.applicability}`;
+      $("hudPic50Sub").textContent = `pIC50 ${pot.pred_pic50.toFixed(2)} ± ${pot.uncertainty_pic50.toFixed(2)} • ΔG ${pot.pred_dg_kcal.toFixed(2)} kcal/mol`;
+
+      $("inspPotencyWrap").style.display = "block";
+      $("inspAd").className = `ad-pill ${adClass}`;
+      $("inspAd").textContent = pot.applicability;
+      $("inspIc50").textContent = pot.pred_ic50_display;
+      $("inspPic50").textContent = `${pot.pred_pic50.toFixed(2)} ± ${pot.uncertainty_pic50.toFixed(2)}`;
+      $("inspDg").textContent = `${pot.pred_dg_kcal.toFixed(2)}`;
+      $("inspNearest").textContent = `${pot.nearest_train_name} (${pot.nearest_train_combo.toFixed(2)})`;
+      $("inspNearest").title = `Nearest SAR neighbor: ${pot.nearest_train_name} (TanimotoCombo ${pot.nearest_train_combo.toFixed(3)})`;
+    } else {
+      $("hudPotencyWrap").style.display = "none";
+      $("inspPotencyWrap").style.display = "none";
     }
 
     $("inspShape").textContent = hit.scores.shape_tanimoto.toFixed(4);
@@ -1366,13 +1565,21 @@
       const shapePct = Math.min(50, (h.scores.shape_tanimoto / 2) * 100);
       const colorPct = Math.min(50, (h.scores.color_tanimoto / 2) * 100);
       const clashTag = state.pocketResidues.length > 0 ? ` • Clash ${h.scores.clash_score.toFixed(2)}` : "";
+      let ic50Badge = "";
+      if (h.potency) {
+        const cls = h.potency.applicability === "High" ? "" : (h.potency.applicability === "Moderate" ? " mod" : " low");
+        ic50Badge = `<span class="hit-ic50-pill${cls}" title="Pred pIC50 ${h.potency.pred_pic50.toFixed(2)} ± ${h.potency.uncertainty_pic50.toFixed(2)} (AD: ${h.potency.applicability})">${h.potency.pred_ic50_display}</span>`;
+      }
       row.innerHTML = `
         <div class="hit-row-top">
           <div class="hit-name-wrap">
             <span class="hit-rank tabular">${h.rank}</span>
             <span class="hit-title">${h.name}</span>
           </div>
-          <span class="hit-combo tabular">${h.scores.tanimoto_combo.toFixed(4)}</span>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            ${ic50Badge}
+            <span class="hit-combo tabular">${h.scores.tanimoto_combo.toFixed(4)}</span>
+          </div>
         </div>
         <div class="combo-bar-track">
           <div class="combo-bar-shape" style="width:${shapePct.toFixed(1)}%"></div>
@@ -1411,6 +1618,7 @@
         prodb_path: state.libSource === "prodb" ? state.prodbPath.trim() : null,
         receptor_text: state.receptorText || null,
         receptor_format: state.receptorFormat || null,
+        sar_train_text: state.sarTrainText || null,
         clash_weight: state.clashWeight,
         opt_mode: state.optMode,
         starts: state.starts,
@@ -1432,6 +1640,7 @@
       state.queries3d = data.queries || [];
       state.pocketResidues = data.pocket_residues || [];
       state.hits = data.hits || [];
+      state.qsarCv = data.qsar_cv || null;
       state.selectedIdx = 0;
 
       if (state.queries3d.length > 1) {
@@ -1443,6 +1652,11 @@
       if (state.pocketResidues.length) {
         $("recBadge").textContent = `${state.pocketResidues.length} res`;
       }
+      if (state.qsarCv) {
+        $("sarBadge").textContent = `${state.qsarCv.n_train} mols · Q²=${state.qsarCv.loo_q2.toFixed(2)}`;
+        $("sarSub").textContent = `LOO RMSE ${state.qsarCv.loo_rmse.toFixed(2)} • Spearman ρ ${state.qsarCv.spearman_rho.toFixed(2)} — click 🧪 Potency`;
+      }
+      renderQsarModal();
 
       $("teleEval").textContent = `${data.evaluated.toLocaleString()}/${data.total_conformers.toLocaleString()}`;
       $("telePruned").textContent = `${data.pruned.toLocaleString()}`;
@@ -1858,23 +2072,134 @@
 
   $("btnExportTsv").addEventListener("click", () => {
     if (!state.hits.length) return;
-    const header = "Rank\tName\tMolecule\tQuery\tTanimotoCombo\tShapeTanimoto\tColorTanimoto\tRefTverskyCombo\tFitTverskyCombo\tClashScore";
-    const rows = state.hits.map((h) => [
-      h.rank, h.name, h.mol_name, h.query_name,
-      h.scores.tanimoto_combo.toFixed(4), h.scores.shape_tanimoto.toFixed(4),
-      h.scores.color_tanimoto.toFixed(4), h.scores.ref_tversky_combo.toFixed(4),
-      h.scores.fit_tversky_combo.toFixed(4), h.scores.clash_score.toFixed(4),
-    ].join("\t"));
+    const hasPotency = state.hits.some((h) => Boolean(h.potency));
+    const header = hasPotency
+      ? "Rank\tName\tMolecule\tQuery\tTanimotoCombo\tShapeTanimoto\tColorTanimoto\tRefTverskyCombo\tFitTverskyCombo\tClashScore\tPred_pIC50\tUncertainty\tPred_IC50\tPred_dG_kcal\tApplicability"
+      : "Rank\tName\tMolecule\tQuery\tTanimotoCombo\tShapeTanimoto\tColorTanimoto\tRefTverskyCombo\tFitTverskyCombo\tClashScore";
+    const rows = state.hits.map((h) => {
+      const base = [
+        h.rank, h.name, h.mol_name, h.query_name,
+        h.scores.tanimoto_combo.toFixed(4), h.scores.shape_tanimoto.toFixed(4),
+        h.scores.color_tanimoto.toFixed(4), h.scores.ref_tversky_combo.toFixed(4),
+        h.scores.fit_tversky_combo.toFixed(4), h.scores.clash_score.toFixed(4),
+      ];
+      if (hasPotency) {
+        if (h.potency) {
+          base.push(
+            h.potency.pred_pic50.toFixed(3),
+            h.potency.uncertainty_pic50.toFixed(3),
+            h.potency.pred_ic50_display,
+            h.potency.pred_dg_kcal.toFixed(2),
+            h.potency.applicability
+          );
+        } else {
+          base.push("", "", "", "", "");
+        }
+      }
+      return base.join("\t");
+    });
     triggerDownload("pandarocs_hits.tsv", [header, ...rows].join("\n") + "\n", "text/tab-separated-values");
     showToast(`Exported ${state.hits.length} hits to pandarocs_hits.tsv`);
   });
 
-  // Modals: Weights & Benchmark
+  // 3D-ROCS Gaussian Process LOO-CV Parity Plot Renderer (Crisp SVG)
+  function renderQsarModal() {
+    const cv = state.qsarCv;
+    const emptyV = $("potencyEmptyView");
+    const activeV = $("potencyActiveView");
+    if (!cv || !cv.points || !cv.points.length) {
+      emptyV.style.display = "flex";
+      activeV.style.display = "none";
+      return;
+    }
+    emptyV.style.display = "none";
+    activeV.style.display = "flex";
+
+    $("qsarQ2").textContent = cv.loo_q2.toFixed(3);
+    $("qsarRmse").textContent = cv.loo_rmse.toFixed(3);
+    $("qsarMae").textContent = cv.loo_mae.toFixed(3);
+    $("qsarRho").textContent = cv.spearman_rho.toFixed(3);
+    $("qsarTrainMeta").textContent = `N = ${cv.n_train} • ℓ = ${cv.length_scale.toFixed(2)}`;
+
+    const svg = $("qsarParitySvg");
+    const W = 520, H = 265;
+    const padL = 48, padR = 20, padT = 16, padB = 38;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const vals = [];
+    for (const pt of cv.points) {
+      vals.push(pt.observed_pic50, pt.loo_pred_pic50 - pt.loo_uncertainty, pt.loo_pred_pic50 + pt.loo_uncertainty);
+    }
+    const lo = Math.floor((Math.min(...vals) - 0.35) * 2) / 2;
+    const hi = Math.ceil((Math.max(...vals) + 0.35) * 2) / 2;
+    const span = Math.max(1.0, hi - lo);
+
+    const sx = (v) => padL + ((v - lo) / span) * plotW;
+    const sy = (v) => padT + plotH - ((v - lo) / span) * plotH;
+
+    const isDark = state.theme === "dark";
+    const gridCol = isDark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.09)";
+    const textCol = isDark ? "#a1a1a6" : "#6e6e73";
+    const bandFill = isDark ? "rgba(48,209,88,0.12)" : "rgba(52,199,89,0.12)";
+    const diagCol = isDark ? "rgba(255,255,255,0.42)" : "rgba(0,0,0,0.36)";
+    const ptFill = isDark ? "#0a84ff" : "#007aff";
+    const ptStroke = isDark ? "#ffffff" : "#ffffff";
+
+    let out = `<defs><clipPath id="qsarClip"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" rx="4"/></clipPath></defs>`;
+
+    // Grid lines & ticks
+    const step = span > 4.5 ? 1.0 : 0.5;
+    for (let t = Math.ceil(lo / step) * step; t <= hi + 1e-6; t += step) {
+      const gx = sx(t);
+      const gy = sy(t);
+      out += `<line x1="${gx.toFixed(1)}" y1="${padT}" x2="${gx.toFixed(1)}" y2="${padT + plotH}" stroke="${gridCol}" stroke-width="1"/>`;
+      out += `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${padL + plotW}" y2="${gy.toFixed(1)}" stroke="${gridCol}" stroke-width="1"/>`;
+      out += `<text x="${gx.toFixed(1)}" y="${H - 18}" text-anchor="middle" fill="${textCol}" font-size="10" font-family="SF Mono, ui-monospace, monospace">${t.toFixed(1)}</text>`;
+      out += `<text x="${padL - 8}" y="${(gy + 3.5).toFixed(1)}" text-anchor="end" fill="${textCol}" font-size="10" font-family="SF Mono, ui-monospace, monospace">${t.toFixed(1)}</text>`;
+    }
+
+    // ±0.5 log-unit tolerance band + y = x parity line (clipped to plot area)
+    out += `<g clip-path="url(#qsarClip)">`;
+    const bandPts = [
+      `${sx(lo).toFixed(1)},${sy(lo + 0.5).toFixed(1)}`,
+      `${sx(hi).toFixed(1)},${sy(hi + 0.5).toFixed(1)}`,
+      `${sx(hi).toFixed(1)},${sy(hi - 0.5).toFixed(1)}`,
+      `${sx(lo).toFixed(1)},${sy(lo - 0.5).toFixed(1)}`,
+    ].join(" ");
+    out += `<polygon points="${bandPts}" fill="${bandFill}"/>`;
+    out += `<line x1="${sx(lo).toFixed(1)}" y1="${sy(lo).toFixed(1)}" x2="${sx(hi).toFixed(1)}" y2="${sy(hi).toFixed(1)}" stroke="${diagCol}" stroke-width="1.4" stroke-dasharray="5,4"/>`;
+
+    // Data points with ±1σ vertical error bars
+    for (const pt of cv.points) {
+      const cx = sx(pt.observed_pic50);
+      const cy = sy(pt.loo_pred_pic50);
+      const yTop = sy(pt.loo_pred_pic50 + pt.loo_uncertainty);
+      const yBot = sy(pt.loo_pred_pic50 - pt.loo_uncertainty);
+      const err = Math.abs(pt.loo_pred_pic50 - pt.observed_pic50);
+      const col = err <= 0.5 ? "#30d158" : ptFill;
+      out += `<line x1="${cx.toFixed(1)}" y1="${yTop.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${col}" stroke-opacity="0.55" stroke-width="1.6"/>`;
+      out += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.6" fill="${col}" stroke="${ptStroke}" stroke-width="1.2">`;
+      out += `<title>${pt.name}: Obs pIC50 = ${pt.observed_pic50.toFixed(2)}, LOO Pred = ${pt.loo_pred_pic50.toFixed(2)} ± ${pt.loo_uncertainty.toFixed(2)}</title>`;
+      out += `</circle>`;
+    }
+    out += `</g>`;
+
+    // Plot frame & axis titles
+    out += `<rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="none" stroke="${gridCol}" stroke-width="1" rx="4"/>`;
+    out += `<text x="${padL + plotW / 2}" y="${H - 4}" text-anchor="middle" fill="${textCol}" font-size="11" font-weight="600">Observed pIC50 (Experimental)</text>`;
+    out += `<text x="14" y="${padT + plotH / 2}" text-anchor="middle" fill="${textCol}" font-size="11" font-weight="600" transform="rotate(-90 14 ${padT + plotH / 2})">LOO-CV Predicted pIC50</text>`;
+
+    svg.innerHTML = out;
+  }
+
+  // Modals: Potency, Weights & Benchmark
   const wireModal = (openId, closeId, modalId) => {
     $(openId).addEventListener("click", () => $(modalId).classList.add("open"));
     $(closeId).addEventListener("click", () => $(modalId).classList.remove("open"));
     $(modalId).addEventListener("click", (e) => { if (e.target === $(modalId)) $(modalId).classList.remove("open"); });
   };
+  wireModal("btnOpenPotency", "btnClosePotency", "potencyModal");
   wireModal("btnOpenBench", "btnCloseBench", "benchModal");
   wireModal("btnOpenWeights", "btnCloseWeights", "weightsModal");
 
@@ -1954,8 +2279,8 @@
   });
 
   // Wire Sidebar Controls
-  $("themeLight").addEventListener("click", () => applyTheme("light"));
-  $("themeDark").addEventListener("click", () => applyTheme("dark"));
+  $("themeLight").addEventListener("click", () => { applyTheme("light"); renderQsarModal(); });
+  $("themeDark").addEventListener("click", () => { applyTheme("dark"); renderQsarModal(); });
   setupSegmented("segLibSource", (v) => { state.libSource = v; syncUiState(); });
   setupSegmented("segOptMode", (v) => { state.optMode = v; if (state.queryText && hasValidLibrary()) runScreen(); });
   setupSegmented("segStarts", (v) => { state.starts = Number(v); if (state.queryText && hasValidLibrary()) runScreen(); });
@@ -2007,6 +2332,51 @@
     if (state.queryText && hasValidLibrary()) runScreen();
   });
 
+  function loadSarDemo() {
+    state.sarTrainText = state.defaultSarSdf;
+    state.sarTrainName = "COX-2 NSAID SAR (12 mols)";
+    $("sarFileName").textContent = state.sarTrainName;
+    $("sarBadge").textContent = "12 mols";
+    $("sarSub").textContent = "Training 3D-ROCS GP potency predictor…";
+    if (!state.queryText.trim() || !hasValidLibrary()) {
+      loadNsaidDemo();
+      return;
+    }
+    syncUiState();
+    showToast("Loaded COX-2 3D SAR training set (12 compounds)");
+    runScreen();
+  }
+
+  $("btnLoadSarDemo").addEventListener("click", () => loadSarDemo());
+  $("btnModalLoadSarDemo").addEventListener("click", () => {
+    loadSarDemo();
+  });
+  $("btnModalUploadSar").addEventListener("click", () => $("fileSar").click());
+
+  $("btnClearSar").addEventListener("click", () => {
+    state.sarTrainText = "";
+    state.sarTrainName = "";
+    state.qsarCv = null;
+    $("sarFileName").textContent = "Add Labeled SAR (.sdf)";
+    $("sarBadge").textContent = "Off";
+    $("sarSub").textContent = "3D-GP predicts IC50, pIC50 ± σ & ΔG from alignment";
+    renderQsarModal();
+    syncUiState();
+    showToast("Removed potency SAR model");
+    if (state.queryText && hasValidLibrary()) runScreen();
+  });
+
+  setupDropzone("dzSar", "fileSar", false, (name, _fmt, txt) => {
+    state.sarTrainText = txt;
+    state.sarTrainName = name;
+    $("sarFileName").textContent = name;
+    $("sarBadge").textContent = "SDF";
+    $("sarSub").textContent = "SAR model ready — screening to compute LOO-CV & IC50";
+    syncUiState();
+    showToast(`Loaded SAR training set: ${name}`);
+    if (state.queryText.trim() && hasValidLibrary()) runScreen();
+  });
+
   setupDropzone("dzQuery", "fileQuery", false, (name, fmt, txt) => {
     state.queryText = txt; state.queryFormat = fmt;
     $("queryFileName").textContent = name;
@@ -2049,6 +2419,7 @@
     state.defaultQuerySdf = status.default_query_sdf;
     state.defaultLibSdf = status.default_library_sdf;
     state.defaultPocketPdb = status.default_pocket_pdb || "";
+    state.defaultSarSdf = status.default_sar_sdf || "";
     if (Array.isArray(status.default_color_weights) && status.default_color_weights.length === 6) {
       state.colorWeights = status.default_color_weights;
       renderWeightSliders();

@@ -56,6 +56,32 @@ class EnrichmentMetrics:
     ef_5: float
     ef_10: float
 
+class PotencyPrediction:
+    name: str
+    pred_pic50: float
+    uncertainty_pic50: float
+    pred_ic50_nm: float
+    pred_ic50_display: str
+    pred_dg_kcal: float
+    nearest_train_name: str
+    nearest_train_combo: float
+    applicability: str
+
+class QsarModel:
+    @staticmethod
+    def fit(
+        train_molecules: List[Molecule],
+        tag: Optional[str] = None,
+        opt_mode: str = "combo",
+    ) -> "QsarModel": ...
+    @property
+    def loo_q2(self) -> float: ...
+    @property
+    def loo_rmse(self) -> float: ...
+    @property
+    def spearman_rho(self) -> float: ...
+    def predict(self, candidates: List[Molecule]) -> List[PotencyPrediction]: ...
+
 class Database:
     @staticmethod
     def build(

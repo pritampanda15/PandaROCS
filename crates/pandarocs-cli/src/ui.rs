@@ -7,7 +7,8 @@ use pandarocs_core::{
     active_simd_backend, element::covalent_radius, parse_mol2, parse_sdf, perceive_color_features,
     screen_prodb_multi, screen_slice_multi, write_sdf, AlignConfig, CanonicalExclusion,
     ColorForceField, ConformerRep, ConsensusMode, ExclusionVolume, Molecule, MultiStart, OptMode,
-    ProdbStore, ScoreMetric, ScoringParams, ScreenConfig, SimilarityScores,
+    PotencyPrediction, ProdbStore, QsarCvMetrics, QsarModel, ScoreMetric, ScoringParams,
+    ScreenConfig, SimilarityScores,
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -23,6 +24,7 @@ const INDEX_HTML: &str = include_str!("../assets/index.html");
 const DEFAULT_QUERY_SDF: &str = include_str!("../../../examples/data/ibuprofen_query.sdf");
 const DEFAULT_PANEL_SDF: &str = include_str!("../../../examples/data/nsaid_panel.sdf");
 const DEFAULT_POCKET_PDB: &str = include_str!("../../../examples/data/cox2_pocket_demo.pdb");
+const DEFAULT_SAR_SDF: &str = include_str!("../../../examples/data/cox2_sar_train.sdf");
 
 #[derive(Deserialize)]
 struct ScreenRequest {
@@ -62,6 +64,11 @@ struct ScreenRequest {
     /// Optional 6 custom Mills-Dean feature weights: [Donor, Acceptor, Cation, Anion, Hydrophobe, Ring].
     #[serde(default)]
     color_weights: Option<[f32; 6]>,
+    /// Optional labeled training SDF carrying experimental pIC50 / IC50_nM tags for 3D-ROCS GP potency prediction.
+    #[serde(default)]
+    sar_train_text: Option<String>,
+    #[serde(default)]
+    sar_tag: Option<String>,
 }
 
 fn default_sdf() -> String {
@@ -188,12 +195,14 @@ struct HitDto {
     mol3d: Mol3dDto,
     aligned_sdf: String,
     residue_contacts: Vec<ResidueContactDto>,
+    potency: Option<PotencyPrediction>,
 }
 
 #[derive(Serialize)]
 struct ScreenResponse {
     queries: Vec<Mol3dDto>,
     pocket_residues: Vec<PocketResidueDto>,
+    qsar_cv: Option<QsarCvMetrics>,
     hits: Vec<HitDto>,
     total_conformers: u64,
     evaluated: u64,
@@ -492,6 +501,7 @@ fn handle_connection(mut stream: TcpStream) -> Result<()> {
                 "default_query_sdf": DEFAULT_QUERY_SDF,
                 "default_library_sdf": DEFAULT_PANEL_SDF,
                 "default_pocket_pdb": DEFAULT_POCKET_PDB,
+                "default_sar_sdf": DEFAULT_SAR_SDF,
                 "default_color_weights": ColorForceField::implicit_mills_dean().weights,
             });
             let json = serde_json::to_vec(&payload)?;
@@ -688,6 +698,23 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
 
     let query_dtos: Vec<Mol3dDto> = query_mols.iter().map(|q| mol_to_dto(q, &cff)).collect();
 
+    // Optional 3D-ROCS Gaussian Process QSAR potency model (trained on labeled SAR SDF)
+    let qsar_model = if let Some(sar_txt) = req
+        .sar_train_text
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
+        let train_mols = parse_text(sar_txt, "sdf")?;
+        Some(QsarModel::fit_from_molecules(
+            &train_mols,
+            req.sar_tag.as_deref(),
+            &scoring,
+            opt_mode,
+        )?)
+    } else {
+        None
+    };
+
     // Branch A: Local memory-mapped .prodb screening (supports millions of conformers!)
     if let Some(prodb_path) = req.prodb_path.as_deref().filter(|s| !s.trim().is_empty()) {
         let store = ProdbStore::open(prodb_path.trim())
@@ -705,6 +732,8 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
 
         let report = screen_prodb_multi(&q_reps, excls.as_deref(), &store, &cfg);
 
+        let mut aligned_mols_for_qsar = Vec::with_capacity(report.hits.len());
+        let mut hit_clashes = Vec::with_capacity(report.hits.len());
         let mut hit_dtos = Vec::with_capacity(report.hits.len());
         for hit in &report.hits {
             let mut aligned =
@@ -715,6 +744,7 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
             let _ = write_sdf(&mut sdf_buf, std::slice::from_ref(&aligned));
             let aligned_sdf = String::from_utf8(sdf_buf).unwrap_or_default();
 
+            hit_clashes.push(hit.scores.clash_score);
             hit_dtos.push(HitDto {
                 rank: hit.rank,
                 name: hit.conf_name.clone(),
@@ -725,12 +755,25 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
                 mol3d: mol_to_dto(&aligned, &cff),
                 aligned_sdf,
                 residue_contacts: contacts,
+                potency: None,
             });
+            aligned_mols_for_qsar.push(aligned);
         }
+
+        let qsar_cv = if let Some(ref model) = qsar_model {
+            let preds = model.predict_molecules(&aligned_mols_for_qsar, Some(&hit_clashes))?;
+            for (dto, pred) in hit_dtos.iter_mut().zip(preds) {
+                dto.potency = Some(pred);
+            }
+            Some(model.cv_metrics.clone())
+        } else {
+            None
+        };
 
         return Ok(ScreenResponse {
             queries: query_dtos,
             pocket_residues,
+            qsar_cv,
             hits: hit_dtos,
             total_conformers: report.total_conformers,
             evaluated: report.conformers_evaluated,
@@ -761,6 +804,8 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
 
     let report = screen_slice_multi(&q_reps, excls.as_deref(), &lib_reps, &cfg);
 
+    let mut aligned_mols_for_qsar = Vec::with_capacity(report.hits.len());
+    let mut hit_clashes = Vec::with_capacity(report.hits.len());
     let mut hit_dtos = Vec::with_capacity(report.hits.len());
     for hit in &report.hits {
         if let Some(orig) = lib_mols.get(hit.conf_index) {
@@ -775,6 +820,7 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
             let _ = write_sdf(&mut sdf_buf, std::slice::from_ref(&aligned));
             let aligned_sdf = String::from_utf8(sdf_buf).unwrap_or_default();
 
+            hit_clashes.push(hit.scores.clash_score);
             hit_dtos.push(HitDto {
                 rank: hit.rank,
                 name: hit.conf_name.clone(),
@@ -785,13 +831,26 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
                 mol3d: mol_to_dto(&aligned, &cff),
                 aligned_sdf,
                 residue_contacts: contacts,
+                potency: None,
             });
+            aligned_mols_for_qsar.push(aligned);
         }
     }
+
+    let qsar_cv = if let Some(ref model) = qsar_model {
+        let preds = model.predict_molecules(&aligned_mols_for_qsar, Some(&hit_clashes))?;
+        for (dto, pred) in hit_dtos.iter_mut().zip(preds) {
+            dto.potency = Some(pred);
+        }
+        Some(model.cv_metrics.clone())
+    } else {
+        None
+    };
 
     Ok(ScreenResponse {
         queries: query_dtos,
         pocket_residues,
+        qsar_cv,
         hits: hit_dtos,
         total_conformers: report.total_conformers,
         evaluated: report.conformers_evaluated,

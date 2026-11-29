@@ -2,8 +2,8 @@ use pandarocs_core::{
     active_simd_backend, align_molecules, compute_enrichment as core_compute_enrichment,
     parse_mol2, parse_sdf, perceive_color_features, read_molecules_file, screen_prodb_multi,
     stream_molecules_file, write_sdf, AlignConfig, ColorForceField, ConformerRep, ConsensusMode,
-    ExclusionVolume, Molecule, MultiStart, OptMode, ProdbStore, ProdbStreamBuilder, RadiiMode,
-    ScoreMetric, ScoringParams, ScreenConfig,
+    ExclusionVolume, Molecule, MultiStart, OptMode, ProdbStore, ProdbStreamBuilder, QsarModel,
+    RadiiMode, ScoreMetric, ScoringParams, ScreenConfig,
 };
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
@@ -460,6 +460,108 @@ fn compute_enrichment(scored: Vec<(f32, bool)>) -> PyEnrichmentMetrics {
     }
 }
 
+#[pyclass(name = "PotencyPrediction")]
+#[derive(Clone)]
+pub struct PyPotencyPrediction {
+    #[pyo3(get)]
+    pub name: String,
+    #[pyo3(get)]
+    pub pred_pic50: f32,
+    #[pyo3(get)]
+    pub uncertainty_pic50: f32,
+    #[pyo3(get)]
+    pub pred_ic50_nm: f64,
+    #[pyo3(get)]
+    pub pred_ic50_display: String,
+    #[pyo3(get)]
+    pub pred_dg_kcal: f32,
+    #[pyo3(get)]
+    pub nearest_train_name: String,
+    #[pyo3(get)]
+    pub nearest_train_combo: f32,
+    #[pyo3(get)]
+    pub applicability: String,
+}
+
+#[pymethods]
+impl PyPotencyPrediction {
+    fn __repr__(&self) -> String {
+        format!(
+            "PotencyPrediction(name='{}', pIC50={:.2}±{:.2}, IC50={}, AD='{}')",
+            self.name,
+            self.pred_pic50,
+            self.uncertainty_pic50,
+            self.pred_ic50_display,
+            self.applicability
+        )
+    }
+}
+
+#[pyclass(name = "QsarModel")]
+pub struct PyQsarModel {
+    inner: QsarModel,
+}
+
+#[pymethods]
+impl PyQsarModel {
+    #[staticmethod]
+    #[pyo3(signature = (train_molecules, tag = None, opt_mode = "combo"))]
+    fn fit(
+        py: Python<'_>,
+        train_molecules: Vec<PyMolecule>,
+        tag: Option<String>,
+        opt_mode: &str,
+    ) -> PyResult<Self> {
+        let mode = parse_opt_mode(opt_mode)?;
+        let mols: Vec<Molecule> = train_molecules.into_iter().map(|m| m.inner).collect();
+        let scoring = ScoringParams::default();
+        let inner = py
+            .allow_threads(|| QsarModel::fit_from_molecules(&mols, tag.as_deref(), &scoring, mode))
+            .map_err(to_py_err)?;
+        Ok(Self { inner })
+    }
+
+    #[getter]
+    fn loo_q2(&self) -> f64 {
+        self.inner.cv_metrics.loo_q2
+    }
+
+    #[getter]
+    fn loo_rmse(&self) -> f64 {
+        self.inner.cv_metrics.loo_rmse
+    }
+
+    #[getter]
+    fn spearman_rho(&self) -> f64 {
+        self.inner.cv_metrics.spearman_rho
+    }
+
+    fn predict(
+        &self,
+        py: Python<'_>,
+        candidates: Vec<PyMolecule>,
+    ) -> PyResult<Vec<PyPotencyPrediction>> {
+        let mols: Vec<Molecule> = candidates.into_iter().map(|m| m.inner).collect();
+        let preds = py
+            .allow_threads(|| self.inner.predict_molecules(&mols, None))
+            .map_err(to_py_err)?;
+        Ok(preds
+            .into_iter()
+            .map(|p| PyPotencyPrediction {
+                name: p.name,
+                pred_pic50: p.pred_pic50,
+                uncertainty_pic50: p.uncertainty_pic50,
+                pred_ic50_nm: p.pred_ic50_nm,
+                pred_ic50_display: p.pred_ic50_display,
+                pred_dg_kcal: p.pred_dg_kcal,
+                nearest_train_name: p.nearest_train_name,
+                nearest_train_combo: p.nearest_train_combo,
+                applicability: p.applicability.as_str().to_string(),
+            })
+            .collect())
+    }
+}
+
 #[pyfunction]
 fn simd_backend() -> &'static str {
     active_simd_backend()
@@ -471,6 +573,8 @@ fn _pandarocs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyAlignResult>()?;
     m.add_class::<PyScreenHit>()?;
     m.add_class::<PyEnrichmentMetrics>()?;
+    m.add_class::<PyPotencyPrediction>()?;
+    m.add_class::<PyQsarModel>()?;
     m.add_class::<PyDatabase>()?;
     m.add_function(wrap_pyfunction!(align, m)?)?;
     m.add_function(wrap_pyfunction!(compute_enrichment, m)?)?;

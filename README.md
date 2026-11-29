@@ -1,7 +1,7 @@
 # PandaROCS
 
-**High-Performance 3D Gaussian Shape & Pharmacophore ("Color") Virtual Screener in Rust**  
-*A workstation-scale academic alternative to OpenEye ROCS + vROCS — screening millions of 3D conformers in seconds on a single CPU, complete with Receptor Exclusion Volumes, Multi-Query Consensus, and an Apple HIG / Liquid Glass 3D Web Studio.*
+**High-Performance 3D Gaussian Shape, Pharmacophore & Potency (`IC50` / `pIC50`) Virtual Screener in Rust**  
+*A workstation-scale academic alternative to OpenEye ROCS + vROCS — screening millions of 3D conformers in seconds on a single CPU, complete with 3D Binding-Pocket Residue Mapping, 3D-ROCS Gaussian Process Potency Prediction (`pIC50`, `IC50`, `ΔG`, `± σ`), Multi-Query Consensus, and an Apple HIG / Liquid Glass 3D Web Studio.*
 
 > **Strictly for Academic & Non-Commercial Research Only.**  
 > Commercial use is strictly prohibited without a separate commercial license agreement. See [LICENSE](LICENSE).
@@ -22,12 +22,13 @@
 **PandaROCS v0.2** delivers the complete ROCS + vROCS workflow for academic drug discovery in a single zero-dependency Rust binary + Python package:
 
 1. **Analytical Grant & Pickup (1996) Gaussian Volume Overlap** + **ROCS Implicit Mills-Dean 6-Feature Pharmacophore ("Color") Force Field** (`Donor`, `Acceptor`, `Cation`, `Anion`, `Hydrophobe`, `Ring`) perceived directly from SDF/MOL2 graphs, with interactive vROCS-style feature weighting.
-2. **Receptor Pocket Exclusion Volumes (`.pdb` / `.cif`)**: Smooth analytical Gaussian steric clash penalties folded directly into the 7D quaternion BFGS objective, preventing aligned hits from clashing into protein pocket walls.
-3. **Multi-Query Consensus Screening**: Screen multiple reference ligands simultaneously with `Max`, `Mean`, or **Reciprocal Rank Fusion (`RRF`)**.
-4. **Hardware SIMD Fused Overlap + Gradient Kernels**: Native **ARM64 NEON** (`f32x4` FMA) and **x86_64 AVX2+FMA** (`f32x8`) with fast minimax polynomial `exp` and branchless 8-lane Structure-of-Arrays (SoA) padding.
-5. **Streaming Out-of-Core `.prodb` v2 Conformer Store + 3D Pose Reconstruction**: Index 100M+ conformers in constant RAM via disk-backed streaming, screen at >120k–445k conf/s over zero-copy `mmap`, skip provably incompatible conformers via exact **Cauchy-Schwarz zero-false-negative prefiltering**, and reconstruct full 3D aligned poses + covalent bonds directly out of `.prodb`.
-6. **Apple HIG / Liquid Glass 3D Web Studio (`pandarocs ui`)**: Zero-dependency local web studio opening cleanly blank for your own `.sdf`/`.mol2`/`.gz` uploads or direct local `.prodb` screening, dual Query vs. Hit pharmacophore overlays, pocket exclusion rendering, custom weight editor, keyboard hit navigation, TSV/SDF export, and live workstation SIMD benchmarking.
-7. **Built-In Enrichment Evaluation (`pandarocs eval`)**: Exact **ROC-AUC**, **BEDROC($\alpha=20$, $\alpha=80.5$)**, and **EF0.5% / EF1% / EF5% / EF10%** for DUD-E / LIT-PCBA validation.
+2. **3D Binding-Pocket Residue Mapping & Exclusion Volumes (`.pdb` / `.cif`)**: Smooth analytical Gaussian steric clash penalties folded directly into the 7D quaternion BFGS objective, paired with interactive 3D side-chain stick rendering, floating residue badges (`ARG120`, `TYR355`, `SER530`, etc.), dashed H-bond & clash distance lines, and a live **Pocket Residue Map**.
+3. **3D-ROCS Gaussian Process Potency Prediction (`pandarocs qsar` / `QsarModel` / Studio UI)**: Align conformers against any labeled 3D SAR / complex series (`<pIC50>`, `<pKi>`, `<IC50_nM>`) to predict **`pIC50 ± σ`**, **`IC50`**, **`ΔG` (kcal/mol)**, and **Applicability Domain (`High` / `Moderate` / `Low`)** — validated automatically with exact analytical Leave-One-Out Cross-Validation (`LOO Q²`, `RMSE`, `MAE`, `Spearman ρ`) and an interactive observed-vs-predicted parity plot.
+4. **Multi-Query Consensus Screening**: Screen multiple reference ligands simultaneously with `Max`, `Mean`, or **Reciprocal Rank Fusion (`RRF`)**.
+5. **Hardware SIMD Fused Overlap + Gradient Kernels**: Native **ARM64 NEON** (`f32x4` FMA) and **x86_64 AVX2+FMA** (`f32x8`) with fast minimax polynomial `exp` and branchless 8-lane Structure-of-Arrays (SoA) padding.
+6. **Streaming Out-of-Core `.prodb` v2 Conformer Store + 3D Pose Reconstruction**: Index 100M+ conformers in constant RAM via disk-backed streaming, screen at >120k–445k conf/s over zero-copy `mmap`, skip provably incompatible conformers via exact **Cauchy-Schwarz zero-false-negative prefiltering**, and reconstruct full 3D aligned poses + covalent bonds directly out of `.prodb`.
+7. **Apple HIG / Liquid Glass 3D Web Studio (`pandarocs ui`)**: Zero-dependency local web studio opening cleanly blank for your own `.sdf`/`.mol2`/`.gz` uploads or direct local `.prodb` screening, dual Query vs. Hit pharmacophore overlays, 3D binding-pocket residue mapping, live `IC50` potency & LOO-CV parity plot modal, custom weight editor, keyboard hit navigation, TSV/SDF export, and live workstation SIMD benchmarking.
+8. **Built-In Enrichment Evaluation (`pandarocs eval`)**: Exact **ROC-AUC**, **BEDROC($\alpha=20$, $\alpha=80.5$)**, and **EF0.5% / EF1% / EF5% / EF10%** for DUD-E / LIT-PCBA validation.
 
 ---
 
@@ -63,18 +64,20 @@ cargo build --release
 ./target/release/pandarocs bench -n 100000 --opt-mode combo
 ```
 
-### Real Scaffold-Hopping Example (COX-1/2 NSAID Panel)
+### Real Scaffold-Hopping & 3D-GP Potency Example (COX-1/2 NSAID Panel)
 
-Querying with **Ibuprofen** against `examples/data/nsaid_panel.sdf`:
+Querying with **Ibuprofen** against `examples/data/nsaid_panel.sdf` with the built-in 12-compound COX-2 3D SAR training set (`examples/data/cox2_sar_train.sdf`, **LOO `Q² = 0.830`**, **LOO `RMSE = 0.406`**, **Spearman `ρ = 0.902`**):
 
-| Molecule | Class | `TanimotoCombo` | `ShapeTanimoto` | `ColorTanimoto` | `RefTverskyCombo` |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| **Ibuprofen_rotated** | Rotated/translated self | **2.0000** | 1.0000 | 1.0000 | 2.0000 |
-| **Flurbiprofen** | Active COX scaffold hop (biaryl) | **1.6323** | 0.8627 | 0.7697 | 1.9039 |
-| **Naproxen** | Active COX scaffold hop (naphthyl) | **1.2841** | 0.7083 | 0.5758 | 1.6771 |
-| **Acetaminophen** | Weak analog (phenol/amide) | **1.0037** | 0.7929 | 0.2108 | 1.0729 |
-| **Aspirin** | Smaller COX inhibitor | **0.9396** | 0.6308 | 0.3088 | 1.1976 |
-| **Caffeine** | Non-acidic decoy | **0.8077** | 0.6602 | 0.1475 | 0.9887 |
+| Molecule | Class | `TanimotoCombo` | `Shape` | `Color` | Pred `pIC50 ± σ` | Pred `IC50` | Est. `ΔG` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Flurbiprofen** | Potent COX scaffold hop (biaryl) | **1.6323** | 0.8627 | 0.7697 | **6.49 ± 0.16** | **320 nM** | **-8.86** |
+| **Naproxen** | Active COX scaffold hop (naphthyl) | **1.2841** | 0.7083 | 0.5758 | **5.78 ± 0.16** | **1.68 µM** | **-7.88** |
+| **Ibuprofen_rotated** | Rotated/translated query | **2.0000** | 1.0000 | 1.0000 | **5.56 ± 0.16** | **2.73 µM** | **-7.59** |
+| **Aspirin** | Smaller COX inhibitor | **0.9396** | 0.6308 | 0.3088 | **4.66 ± 0.16** | **21.7 µM** | **-6.36** |
+| **Acetaminophen** | Weak analog (phenol/amide) | **1.0037** | 0.7929 | 0.2108 | **4.12 ± 0.16** | **76.0 µM** | **-5.62** |
+| **Caffeine** | Non-acidic decoy | **0.8077** | 0.6602 | 0.1475 | **3.67 ± 0.16** | **215 µM** | **-5.00** |
+
+![PandaROCS 3D-GP LOO-CV Potency Parity Plot](docs/potency-parity.png)
 
 ---
 
@@ -127,6 +130,14 @@ pandarocs screen \
   --aligned-sdf top_hits_aligned.sdf
 ```
 
+**Predict 3D alignment-based potency (`pIC50`, `IC50`, `ΔG`, `± σ`) with exact LOO-CV:**
+```bash
+pandarocs qsar \
+  -t examples/data/cox2_sar_train.sdf \
+  -l examples/data/nsaid_panel.sdf \
+  -o potency_predictions.tsv
+```
+
 **Evaluate DUD-E / LIT-PCBA enrichment (ROC-AUC, BEDROC, EF1%/5%/10%):**
 ```bash
 pandarocs eval --hits hits.tsv --actives actives.txt
@@ -153,6 +164,13 @@ db = pandarocs.Database.open("panel.prodb")
 hits = db.screen(query, top_k=50, metric="tanimoto_combo", opt_mode="combo")
 for h in hits[:5]:
     print(h)
+
+# 3D-ROCS Gaussian Process Potency Prediction (pIC50 / IC50 / ΔG + uncertainty)
+train = pandarocs.Molecule.from_file("examples/data/cox2_sar_train.sdf")
+qsar = pandarocs.QsarModel.fit(train)
+print(f"LOO Q2={qsar.loo_q2:.3f}, RMSE={qsar.loo_rmse:.3f}, Spearman={qsar.spearman_rho:.3f}")
+for pred in qsar.predict(pandarocs.Molecule.from_file("examples/data/nsaid_panel.sdf")):
+    print(pred)
 ```
 
 ---
@@ -164,7 +182,8 @@ for h in hits[:5]:
 | Analytical Grant & Pickup Gaussian overlap | Yes | Approximate / grid | Yes |
 | 6-feature Mills-Dean color force field + custom weights | Yes (built-in + UI + JSON) | Crippen / custom | Yes |
 | Joint Shape + Color 7D Quaternion BFGS | Yes | Shape or Crippen | Yes |
-| Receptor Pocket Exclusion Volumes (PDB / mmCIF) | Yes (analytical clash grad) | No | Yes |
+| Receptor Pocket Exclusion Volumes (PDB / mmCIF) | Yes (3D residue map + clash grad) | No | Yes |
+| 3D-Alignment GP Potency (`pIC50` / `IC50` / `ΔG` + LOO-CV) | Yes (CLI + Python + UI parity plot) | No | No |
 | Multi-Query Consensus (`Max`, `Mean`, `RRF`) | Yes | Manual | Yes |
 | Native ARM64 NEON + x86_64 AVX2+FMA SIMD | Yes | No | Yes |
 | Streaming Out-of-Core `.prodb` v2 + 3D Pose Recovery | Yes | No | `.oeb` / FastROCS |
@@ -202,8 +221,8 @@ PandaROCS/
 ## Testing & Verification
 
 ```bash
-cargo test --workspace            # 11 test suites: SIMD vs f64, finite-diff grads (shape/combo/clash),
-                                  # RMSD, .prodb v2 streaming + 3D recovery, consensus, BEDROC/ROC-AUC
+cargo test --workspace            # 12 test suites: SIMD vs f64, finite-diff grads (shape/combo/clash),
+                                  # RMSD, .prodb v2 streaming + 3D recovery, 3D-GP QSAR, consensus, BEDROC/ROC-AUC
 cargo clippy --workspace --all-targets -- -D warnings
 cargo bench                       # Criterion microbenchmarks
 ```

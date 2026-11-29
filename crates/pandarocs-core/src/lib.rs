@@ -19,6 +19,7 @@ pub mod math;
 pub mod molecule;
 pub mod optimizer;
 pub mod pharmacophore;
+pub mod qsar;
 pub mod screener;
 pub mod simd;
 pub mod store;
@@ -39,6 +40,10 @@ pub use optimizer::{
     AlignScratch, MultiStart, OptMode, ScoreMetric, SimilarityScores,
 };
 pub use pharmacophore::{assign_color_features, perceive_color_features};
+pub use qsar::{
+    extract_pic50_from_molecule, format_ic50_nm, ApplicabilityDomain, PotencyPrediction,
+    QsarCvMetrics, QsarModel, QsarTrainPoint,
+};
 pub use screener::{
     screen_prodb, screen_prodb_multi, screen_slice, screen_slice_multi, ConsensusMode,
     ScreenConfig, ScreenHit, ScreenReport,

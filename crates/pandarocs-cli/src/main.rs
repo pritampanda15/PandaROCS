@@ -6,8 +6,8 @@ use pandarocs_core::{
     active_simd_backend, align_molecules, compute_enrichment, read_molecules_file,
     screen_prodb_multi, screen_slice_multi, stream_molecules_file, write_sdf_file, AlignConfig,
     Atom, Bond, BondOrder, CanonicalExclusion, ColorForceField, ConformerRep, ConsensusMode,
-    ExclusionVolume, Molecule, MultiStart, OptMode, ProdbStore, ProdbStreamBuilder, RadiiMode,
-    ScoreMetric, ScoringParams, ScreenConfig,
+    ExclusionVolume, Molecule, MultiStart, OptMode, ProdbStore, ProdbStreamBuilder, QsarModel,
+    RadiiMode, ScoreMetric, ScoringParams, ScreenConfig,
 };
 use rayon::prelude::*;
 use std::collections::HashSet;
@@ -242,6 +242,33 @@ enum Commands {
         score_col: usize,
 
         /// Output JSON instead of formatted summary.
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+
+    /// Train a 3D-ROCS Gaussian Process QSAR model on labeled SDFs and predict pIC50 / IC50 ± uncertainty.
+    Qsar {
+        /// Labeled training SDF containing experimental potency SD tags (e.g., <pIC50> or <IC50_nM>).
+        #[arg(short = 't', long)]
+        train: PathBuf,
+
+        /// Candidate molecules (.sdf, .sdf.gz, .mol2) to predict potency for.
+        #[arg(short = 'l', long)]
+        library: PathBuf,
+
+        /// Optional SD tag name holding pIC50 / IC50 (auto-detects pIC50, IC50_nM, IC50_uM, pKi if omitted).
+        #[arg(long)]
+        tag: Option<String>,
+
+        /// Optimization objective used for 3D-ROCS kernel alignments.
+        #[arg(long, value_enum, default_value_t = CliOptMode::Combo)]
+        opt_mode: CliOptMode,
+
+        /// Output TSV predictions table (prints to stdout if omitted).
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+
+        /// Output JSON summary including LOO-CV diagnostics and predictions.
         #[arg(long, default_value_t = false)]
         json: bool,
     },
@@ -712,6 +739,77 @@ fn main() -> Result<()> {
                 println!("  EF 1%           : {:.2}x", m.ef_1);
                 println!("  EF 5%           : {:.2}x", m.ef_5);
                 println!("  EF 10%          : {:.2}x", m.ef_10);
+            }
+            Ok(())
+        }
+
+        Commands::Qsar {
+            train,
+            library,
+            tag,
+            opt_mode,
+            output,
+            json,
+        } => {
+            let t0 = Instant::now();
+            let train_mols = read_molecules_file(&train)
+                .with_context(|| format!("failed reading training SDF {}", train.display()))?;
+            let lib_mols = read_molecules_file(&library).with_context(|| {
+                format!("failed reading candidate library {}", library.display())
+            })?;
+            let scoring = ScoringParams::default();
+            let model = QsarModel::fit_from_molecules(
+                &train_mols,
+                tag.as_deref(),
+                &scoring,
+                opt_mode.into(),
+            )
+            .context("failed fitting 3D-ROCS GP QSAR model")?;
+            let mut preds = model.predict_molecules(&lib_mols, None)?;
+            preds.sort_by(|a, b| b.pred_pic50.total_cmp(&a.pred_pic50));
+
+            let cv = &model.cv_metrics;
+            eprintln!(
+                "3D-ROCS GP QSAR trained on {} compounds in {:.2}s | LOO Q2 = {:.3} | RMSE = {:.3} | MAE = {:.3} | Spearman rho = {:.3}",
+                cv.n_train,
+                t0.elapsed().as_secs_f64(),
+                cv.loo_q2,
+                cv.loo_rmse,
+                cv.loo_mae,
+                cv.spearman_rho
+            );
+
+            if json {
+                let payload = serde_json::json!({
+                    "cv_metrics": cv,
+                    "predictions": preds,
+                });
+                println!("{}", serde_json::to_string_pretty(&payload)?);
+            } else {
+                let mut out: Box<dyn Write> = match &output {
+                    Some(p) => Box::new(BufWriter::new(File::create(p)?)),
+                    None => Box::new(BufWriter::new(std::io::stdout())),
+                };
+                writeln!(
+                    out,
+                    "Rank\tName\tPred_pIC50\tUncertainty\tPred_IC50\tPred_dG_kcal\tNearest_Train\tNearest_Combo\tApplicability"
+                )?;
+                for (i, p) in preds.iter().enumerate() {
+                    writeln!(
+                        out,
+                        "{}\t{}\t{:.3}\t{:.3}\t{}\t{:.2}\t{}\t{:.4}\t{}",
+                        i + 1,
+                        p.name,
+                        p.pred_pic50,
+                        p.uncertainty_pic50,
+                        p.pred_ic50_display,
+                        p.pred_dg_kcal,
+                        p.nearest_train_name,
+                        p.nearest_train_combo,
+                        p.applicability.as_str(),
+                    )?;
+                }
+                out.flush()?;
             }
             Ok(())
         }

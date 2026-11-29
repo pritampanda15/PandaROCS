@@ -13,6 +13,7 @@ use pandarocs_core::optimizer::{
     ScoreMetric,
 };
 use pandarocs_core::pharmacophore::perceive_color_features;
+use pandarocs_core::qsar::{ApplicabilityDomain, QsarModel};
 use pandarocs_core::screener::{
     screen_prodb, screen_slice, screen_slice_multi, ConsensusMode, ScreenConfig,
 };
@@ -656,4 +657,49 @@ fn test_multi_query_consensus_and_enrichment_metrics() {
     let m_worst = compute_enrichment(&worst);
     assert!(m_worst.roc_auc < 1e-9);
     assert!(m_worst.bedroc_20 < 1e-6);
+}
+
+#[test]
+fn test_3d_rocs_gp_qsar_cox2_potency_prediction() {
+    let sar_path = format!(
+        "{}/../../examples/data/cox2_sar_train.sdf",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let train_mols = read_molecules_file(sar_path).expect("load COX-2 SAR training SDF");
+    let panel = load_example_panel();
+    let params = ScoringParams::default();
+
+    let model = QsarModel::fit_from_molecules(&train_mols, Some("pIC50"), &params, OptMode::Combo)
+        .expect("fit 3D-ROCS GP QSAR model");
+
+    assert_eq!(model.cv_metrics.n_train, 12);
+    assert!(
+        model.cv_metrics.loo_q2 > 0.45,
+        "Expected positive LOO Q2 > 0.45 on COX-2 SAR series, got {:.3}",
+        model.cv_metrics.loo_q2
+    );
+    assert!(
+        model.cv_metrics.spearman_rho > 0.70,
+        "Expected strong rank correlation > 0.70, got {:.3}",
+        model.cv_metrics.spearman_rho
+    );
+
+    let preds = model.predict_molecules(&panel, None).unwrap();
+    let p_of = |name: &str| preds.iter().find(|p| p.name == name).unwrap();
+    let flu = p_of("Flurbiprofen");
+    let nap = p_of("Naproxen");
+    let caf = p_of("Caffeine");
+
+    assert!(
+        flu.pred_pic50 > nap.pred_pic50 && nap.pred_pic50 > caf.pred_pic50 + 1.2,
+        "Expected potency rank Flurbiprofen ({:.2}) > Naproxen ({:.2}) >> Caffeine ({:.2})",
+        flu.pred_pic50,
+        nap.pred_pic50,
+        caf.pred_pic50
+    );
+    assert_eq!(flu.applicability, ApplicabilityDomain::High);
+    assert!(
+        flu.pred_ic50_nm < 1_000.0,
+        "Flurbiprofen predicted IC50 should be sub-micromolar"
+    );
 }
