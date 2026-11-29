@@ -27,6 +27,9 @@ pub enum PandaRocsError {
 
     #[error("Invalid configuration: {0}")]
     InvalidConfig(String),
+
+    #[error("GPU compute error: {0}")]
+    Gpu(String),
 }
 
 pub type Result<T> = std::result::Result<T, PandaRocsError>;

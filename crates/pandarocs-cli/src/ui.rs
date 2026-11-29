@@ -64,6 +64,9 @@ struct ScreenRequest {
     /// Optional 6 custom Mills-Dean feature weights: [Donor, Acceptor, Cation, Anion, Hydrophobe, Ring].
     #[serde(default)]
     color_weights: Option<[f32; 6]>,
+    /// Optional per-sphere relative multipliers for the primary Query ligand's pharmacophores (e.g., 0.0=Muted, 1.0=Normal, 2.5=Required).
+    #[serde(default)]
+    query_feature_scales: Option<Vec<f32>>,
     /// Optional labeled training SDF carrying experimental pIC50 / IC50_nM tags for 3D-ROCS GP potency prediction.
     #[serde(default)]
     sar_train_text: Option<String>,
@@ -111,6 +114,25 @@ struct BenchRequest {
     opt_mode: String,
     #[serde(default)]
     optimize_top_starts: Option<usize>,
+    #[serde(default)]
+    use_gpu: bool,
+}
+
+fn detected_gpu_label() -> Option<&'static str> {
+    static GPU_LABEL: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    GPU_LABEL
+        .get_or_init(|| {
+            #[cfg(feature = "gpu")]
+            {
+                pandarocs_core::probe_gpu_device()
+                    .map(|info| format!("{} ({})", info.name, info.backend))
+            }
+            #[cfg(not(feature = "gpu"))]
+            {
+                None
+            }
+        })
+        .as_deref()
 }
 
 fn default_bench_confs() -> usize {
@@ -142,6 +164,7 @@ struct ColorDto {
     y: f32,
     z: f32,
     radius: f32,
+    weight_scale: f32,
 }
 
 #[derive(Serialize)]
@@ -545,12 +568,21 @@ fn mol_to_dto(mol: &Molecule, cff: &ColorForceField) -> Mol3dDto {
 
     let colors = feats
         .iter()
-        .map(|f| ColorDto {
-            kind: f.color_type.name(),
-            x: f.coords[0],
-            y: f.coords[1],
-            z: f.coords[2],
-            radius: f.radius,
+        .map(|f| {
+            let type_w = cff.weights[f.color_type as usize];
+            let weight_scale = if type_w.abs() > 1e-6 {
+                f.weight / type_w
+            } else {
+                1.0
+            };
+            ColorDto {
+                kind: f.color_type.name(),
+                x: f.coords[0],
+                y: f.coords[1],
+                z: f.coords[2],
+                radius: f.radius,
+                weight_scale,
+            }
         })
         .collect();
 
@@ -657,6 +689,7 @@ fn handle_connection(mut stream: TcpStream) -> Result<()> {
             let payload = serde_json::json!({
                 "version": env!("CARGO_PKG_VERSION"),
                 "simd_backend": active_simd_backend(),
+                "gpu_device": detected_gpu_label(),
                 "threads": rayon::current_num_threads(),
                 "default_query_sdf": DEFAULT_QUERY_SDF,
                 "default_library_sdf": DEFAULT_PANEL_SDF,
@@ -758,7 +791,7 @@ fn handle_prodb_info(body: &[u8]) -> Result<serde_json::Value> {
 
 fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
     let req: ScreenRequest = serde_json::from_slice(body)?;
-    let query_mols = parse_text(&req.query_text, &req.query_format)?;
+    let mut query_mols = parse_text(&req.query_text, &req.query_format)?;
     if query_mols.is_empty() {
         anyhow::bail!("Query input contains no valid 3D molecules.");
     }
@@ -793,6 +826,17 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
     if let Some(weights) = req.color_weights {
         for (dst, src) in cff.weights.iter_mut().zip(weights.iter()) {
             *dst = src.clamp(0.0, 3.0);
+        }
+    }
+
+    // Apply per-sphere vROCS Query pharmacophore overrides (Muted=0.0, Normal=1.0, Required=2.5)
+    if let Some(ref scales) = req.query_feature_scales {
+        if let Some(q0) = query_mols.first_mut() {
+            let mut feats = perceive_color_features(q0, &cff);
+            for (f, &sc) in feats.iter_mut().zip(scales.iter()) {
+                f.weight *= sc.clamp(0.0, 4.0);
+            }
+            q0.color_features = feats;
         }
     }
 
@@ -1070,6 +1114,46 @@ fn handle_bench(body: &[u8]) -> Result<serde_json::Value> {
         })
         .collect();
     let gen_secs = t_gen.elapsed().as_secs_f64();
+
+    if req.use_gpu {
+        #[cfg(feature = "gpu")]
+        {
+            let screener = pandarocs_core::GpuScreener::new()?;
+            let refine_starts = req.optimize_top_starts.unwrap_or(1).clamp(1, 4) as u32;
+            let _ = screener.screen_slice(
+                &query_rep,
+                &library[..library.len().min(64)],
+                opt_mode,
+                &params.color_ff,
+                refine_starts,
+                16,
+            )?;
+            let rep = screener.screen_slice(
+                &query_rep,
+                &library,
+                opt_mode,
+                &params.color_ff,
+                refine_starts,
+                16,
+            )?;
+            return Ok(serde_json::json!({
+                "conformers": rep.total_conformers,
+                "atoms": atoms,
+                "opt_mode": req.opt_mode,
+                "gen_secs": gen_secs,
+                "elapsed_secs": rep.gpu_compute_secs,
+                "end_to_end_secs": rep.total_secs,
+                "conformers_per_sec": rep.compute_conformers_per_sec,
+                "est_1m_secs": 1_000_000.0 / rep.compute_conformers_per_sec.max(1.0),
+                "simd_backend": format!("{} ({})", rep.device.name, rep.device.backend),
+                "threads": rayon::current_num_threads(),
+            }));
+        }
+        #[cfg(not(feature = "gpu"))]
+        {
+            anyhow::bail!("GPU feature not compiled into this binary");
+        }
+    }
 
     let cfg = ScreenConfig {
         align: AlignConfig {

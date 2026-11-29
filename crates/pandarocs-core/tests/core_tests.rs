@@ -703,3 +703,50 @@ fn test_3d_rocs_gp_qsar_cox2_potency_prediction() {
         "Flurbiprofen predicted IC50 should be sub-micromolar"
     );
 }
+
+#[cfg(feature = "gpu")]
+#[test]
+fn test_gpu_metal_alignment_accuracy() {
+    let Ok(gpu) = pandarocs_core::GpuScreener::new() else {
+        eprintln!("Skipping GPU test: no hardware GPU adapter detected on this host");
+        return;
+    };
+    eprintln!(
+        "Testing GPU backend: {} ({}, {})",
+        gpu.info.name, gpu.info.backend, gpu.info.device_type
+    );
+    let query = load_example_query();
+    let panel = load_example_panel();
+    let params = ScoringParams::default();
+    let q_rep = ConformerRep::from_molecule(&query, &params).unwrap();
+    let reps: Vec<ConformerRep> = panel
+        .iter()
+        .map(|m| ConformerRep::from_molecule(m, &params).unwrap())
+        .collect();
+
+    let report = gpu
+        .screen_slice(&q_rep, &reps, OptMode::Combo, &params.color_ff, 4, 24)
+        .expect("GPU screen_slice failed");
+    assert_eq!(report.hits.len(), reps.len());
+
+    let score_of = |name: &str| {
+        let idx = panel.iter().position(|m| m.name == name).unwrap();
+        report.hits[idx].scores.tanimoto_combo
+    };
+    let s_ibu = score_of("Ibuprofen_rotated");
+    let s_flu = score_of("Flurbiprofen");
+    let s_nap = score_of("Naproxen");
+    let s_caf = score_of("Caffeine");
+    eprintln!(
+        "GPU Scores -> Ibuprofen={:.4}, Flurbiprofen={:.4}, Naproxen={:.4}, Caffeine={:.4}",
+        s_ibu, s_flu, s_nap, s_caf
+    );
+    assert!(
+        s_ibu > 1.98,
+        "Expected GPU self-alignment > 1.98, got {s_ibu:.4}"
+    );
+    assert!(
+        s_flu > 1.50 && s_flu > s_nap && s_nap > s_caf,
+        "Expected GPU ranking Flurbiprofen ({s_flu:.3}) > Naproxen ({s_nap:.3}) > Caffeine ({s_caf:.3})"
+    );
+}

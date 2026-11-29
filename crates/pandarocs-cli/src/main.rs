@@ -300,6 +300,10 @@ enum Commands {
         /// Optional fast-screen top starts (1..=4).
         #[arg(long)]
         optimize_top_starts: Option<usize>,
+
+        /// Run benchmark on hardware GPU via wgpu (Apple Metal / Vulkan / DirectX 12).
+        #[arg(long, default_value_t = false)]
+        gpu: bool,
     },
 
     /// Launch the interactive Apple HIG / Liquid Glass 3D screening web studio (Academic Use Only).
@@ -847,7 +851,8 @@ fn main() -> Result<()> {
             atoms,
             opt_mode,
             optimize_top_starts,
-        } => run_builtin_benchmark(conformers, atoms, opt_mode.into(), optimize_top_starts),
+            gpu,
+        } => run_builtin_benchmark(conformers, atoms, opt_mode.into(), optimize_top_starts, gpu),
 
         Commands::Ui {
             host,
@@ -885,6 +890,7 @@ fn run_builtin_benchmark(
     num_atoms: usize,
     opt_mode: OptMode,
     optimize_top_starts: Option<usize>,
+    use_gpu: bool,
 ) -> Result<()> {
     eprintln!(
         "PandaROCS Benchmark | SIMD: {} | Threads: {}",
@@ -913,6 +919,60 @@ fn run_builtin_benchmark(
         library.len(),
         t_gen.elapsed().as_secs_f64()
     );
+
+    if use_gpu {
+        #[cfg(feature = "gpu")]
+        {
+            let screener = pandarocs_core::GpuScreener::new()?;
+            let refine_starts = optimize_top_starts.unwrap_or(1).clamp(1, 4) as u32;
+            // Warm-up dispatch so shader compilation is excluded from steady-state timing
+            let _ = screener.screen_slice(
+                &query_rep,
+                &library[..library.len().min(64)],
+                opt_mode,
+                &params.color_ff,
+                refine_starts,
+                16,
+            )?;
+            let rep = screener.screen_slice(
+                &query_rep,
+                &library,
+                opt_mode,
+                &params.color_ff,
+                refine_starts,
+                16,
+            )?;
+            println!(
+                "\nGPU Benchmark Results ({} — {}):",
+                rep.device.name, rep.device.backend
+            );
+            println!("  Mode                 : {:?}", opt_mode);
+            println!(
+                "  Multi-start policy   : 4 coarse starts + top-{} GPU analytical SO(3) ascent",
+                refine_starts
+            );
+            println!("  Conformers screened  : {}", rep.total_conformers);
+            println!("  GPU kernel time      : {:.3} s", rep.gpu_compute_secs);
+            println!("  End-to-end time      : {:.3} s", rep.total_secs);
+            println!(
+                "  GPU compute speed    : {:.0} conf/s  (1M in {:.2} s)",
+                rep.compute_conformers_per_sec,
+                1_000_000.0 / rep.compute_conformers_per_sec.max(1.0)
+            );
+            println!(
+                "  End-to-end speed     : {:.0} conf/s  (1M in {:.2} s)",
+                rep.end_to_end_conformers_per_sec,
+                1_000_000.0 / rep.end_to_end_conformers_per_sec.max(1.0)
+            );
+            return Ok(());
+        }
+        #[cfg(not(feature = "gpu"))]
+        {
+            bail!(
+                "This binary was built without the 'gpu' feature. Rebuild with `--features gpu`."
+            );
+        }
+    }
 
     let cfg = ScreenConfig {
         align: AlignConfig {

@@ -14,6 +14,8 @@ pub mod element;
 pub mod error;
 pub mod exclusion;
 pub mod gaussian;
+#[cfg(feature = "gpu")]
+pub mod gpu;
 pub mod io;
 pub mod math;
 pub mod molecule;
@@ -30,6 +32,8 @@ pub use exclusion::{CanonicalExclusion, ExclusionSphere, ExclusionVolume};
 pub use gaussian::{
     cauchy_schwarz_max_tanimoto, ConformerRep, ConformerView, RadiiMode, ScoringParams,
 };
+#[cfg(feature = "gpu")]
+pub use gpu::{probe_gpu_device, GpuDeviceInfo, GpuHit, GpuScreenReport, GpuScreener};
 pub use io::{
     parse_mol2, parse_sdf, read_molecules_file, stream_molecules_file, write_sdf, write_sdf_file,
 };

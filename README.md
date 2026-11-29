@@ -21,11 +21,10 @@
 
 **PandaROCS v0.2** delivers the complete ROCS + vROCS workflow for academic drug discovery in a single zero-dependency Rust binary + Python package:
 
-1. **Analytical Grant & Pickup (1996) Gaussian Volume Overlap** + **ROCS Implicit Mills-Dean 6-Feature Pharmacophore ("Color") Force Field** (`Donor`, `Acceptor`, `Cation`, `Anion`, `Hydrophobe`, `Ring`) perceived directly from SDF/MOL2 graphs, with interactive vROCS-style feature weighting.
+1. **Analytical Grant & Pickup (1996) Gaussian Volume Overlap** + **ROCS Implicit Mills-Dean 6-Feature Pharmacophore ("Color") Force Field** (`Donor`, `Acceptor`, `Cation`, `Anion`, `Hydrophobe`, `Ring`) perceived directly from SDF/MOL2 graphs, with both global type sliders and **true vROCS per-sphere Query editing** (click any Query pharmacophore ring in 3D to toggle `Required 2.5×`, `Normal 1×`, or `Muted 0×`).
 2. **3D Binding-Pocket Residue Mapping & Exclusion Volumes (`.pdb` / `.cif`)**: Smooth analytical Gaussian steric clash penalties folded directly into the 7D quaternion BFGS objective, paired with interactive 3D side-chain stick rendering, floating residue badges (`ARG120`, `TYR355`, `SER530`, etc.), dashed H-bond & clash distance lines, and a live **Pocket Residue Map**.
 3. **3D-ROCS Gaussian Process Potency Prediction (`pandarocs qsar` / `QsarModel` / Studio UI)**: Align conformers against any labeled 3D SAR / complex series (`<pIC50>`, `<pKi>`, `<IC50_nM>`) to predict **`pIC50 ± σ`**, **`IC50`**, **`ΔG` (kcal/mol)**, and **Applicability Domain (`High` / `Moderate` / `Low`)** — validated automatically with exact analytical Leave-One-Out Cross-Validation (`LOO Q²`, `RMSE`, `MAE`, `Spearman ρ`) and an interactive observed-vs-predicted parity plot.
-4. **Multi-Query Consensus Screening**: Screen multiple reference ligands simultaneously with `Max`, `Mean`, or **Reciprocal Rank Fusion (`RRF`)**.
-5. **Hardware SIMD Fused Overlap + Gradient Kernels**: Native **ARM64 NEON** (`f32x4` FMA) and **x86_64 AVX2+FMA** (`f32x8`) with fast minimax polynomial `exp` and branchless 8-lane Structure-of-Arrays (SoA) padding.
+4. **Hardware CPU SIMD + Apple Metal / Vulkan / DX12 GPU Compute (`wgpu`)**: Native **ARM64 NEON** (`f32x4` FMA) and **x86_64 AVX2+FMA** (`f32x8`) CPU kernels plus a pure-Rust WGSL GPU compute shader (`--gpu`) delivering **660k–674k conf/s (1M conformers in 1.5 s)** on an Apple M4 Pro Metal GPU — zero CUDA setup required.
 6. **Streaming Out-of-Core `.prodb` v2 Conformer Store + 3D Pose Reconstruction**: Index 100M+ conformers in constant RAM via disk-backed streaming, screen at >120k–445k conf/s over zero-copy `mmap`, skip provably incompatible conformers via exact **Cauchy-Schwarz zero-false-negative prefiltering**, and reconstruct full 3D aligned poses + covalent bonds directly out of `.prodb`.
 7. **Apple HIG / Liquid Glass 3D Web Studio (`pandarocs ui`)**: Zero-dependency local web studio opening cleanly blank for your own `.sdf`/`.mol2`/`.gz` uploads or direct local `.prodb` screening, dual Query vs. Hit pharmacophore overlays, 3D binding-pocket residue mapping, live `IC50` potency & LOO-CV parity plot modal, custom weight editor, keyboard hit navigation, TSV/SDF export, and live workstation SIMD benchmarking.
 8. **Built-In Enrichment Evaluation (`pandarocs eval`)**: Exact **ROC-AUC**, **BEDROC($\alpha=20$, $\alpha=80.5$)**, and **EF0.5% / EF1% / EF5% / EF10%** for DUD-E / LIT-PCBA validation.
@@ -48,20 +47,37 @@ flowchart LR
 
 ---
 
-## Measured Workstation Performance
+## Measured Workstation Performance & Official DUD-E Benchmarks
 
-Benchmarked with `pandarocs bench` on a **single 12-core Apple Silicon (ARM64 NEON) laptop** using realistic 22-heavy-atom drug-like conformers with pharmacophore features (no GPU required, prefiltering disabled so every conformer is fully optimized):
+Benchmarked with `pandarocs bench` on a **single Apple M4 Pro laptop** (12-core ARM64 NEON CPU + Apple M4 Pro Metal GPU) using realistic 22-heavy-atom drug-like conformers (prefiltering disabled so every conformer is fully optimized), plus head-to-head against **RDKit 2026.09.2** (`Open3DAlign` + `ShapeTanimoto`) on DUD-E PGH2 conformers:
 
-| Mode | Multi-Start Policy | Measured Throughput | Time for 1M Conformers |
-| :--- | :--- | :---: | :---: |
-| **Shape-Only BFGS** (`--opt-mode shape`) | Full 4 inertial starts | **203,984 conf/s** | **4.9 s** |
-| **Joint Shape + Color Combo BFGS** (`--opt-mode combo`) | Full 4 inertial starts | **123,577 conf/s** | **8.1 s** |
-| **Fast-Screen Combo BFGS** (`--optimize-top-starts 1`) | 4 coarse starts + top-1 BFGS | **445,060 conf/s** | **2.2 s** |
+| Engine / Mode | Multi-Start Policy | Measured Throughput | Time for 1M Conformers | Speedup vs. RDKit O3A (1T) |
+| :--- | :--- | :---: | :---: | :---: |
+| **RDKit 2026.09.2 O3A** (1T) | Crippen O3A + Shape | 152.5 conf/s | 109 min | 1× |
+| **CPU NEON Combo BFGS** (12T) | Full 4 inertial starts | **123,577 conf/s** | **8.1 s** | **810×** |
+| **CPU NEON Shape BFGS** (12T) | Full 4 inertial starts | **203,984 conf/s** | **4.9 s** | **1,338×** |
+| **CPU NEON Fast-Screen Combo** (12T) | 4 coarse + top-1 BFGS | **445,060 conf/s** | **2.2 s** | **2,918×** |
+| **Apple M4 Pro GPU Metal (`--gpu`)** | **4 coarse + top-1 GPU SO(3)** | **660,746 – 673,611 conf/s** | **1.48 – 1.51 s** | **4,333× – 4,417×** |
+
+![PandaROCS Live 50k Conformer CPU SIMD + Apple M4 Pro Metal GPU Benchmark](docs/gpu-benchmark.png)
+
+### Official 4-Target DUD-E Virtual Screening Validation (114,563 Conformers)
+
+Evaluated directly on official DUD-E targets (`PGH2` Enzyme, `ESR1` Nuclear Receptor, `EGFR` Kinase, `AA2AR` GPCR — **114,563 real 3D conformers**, **1,842 actives**) via `python3 examples/benchmark_dude.py` (see full breakdown in [docs/BENCHMARKS.md](docs/BENCHMARKS.md)):
+
+| Target | Class | Conformers (Actives) | Shape `AUC` | **Combo `AUC`** | **Combo `BEDROC(20)`** | **Combo `EF1%`** | Wall Time |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **PGH2** | COX-2 Enzyme | 23,936 (435) | 0.800 | **0.810** | **0.429** | **23.65×** | 0.41 s |
+| **ESR1** | Nuclear Receptor | 21,445 (383) | 0.813 | **0.847** | **0.603** | **35.68×** | 0.48 s |
+| **EGFR** | Kinase | 36,274 (542) | 0.733 | **0.783** | **0.428** | **19.54×** | 0.94 s |
+| **AA2AR** | GPCR | 32,908 (482) | 0.701 | **0.722** (`0.725` w/ pocket) | **0.240** | **10.16×** | 0.56 s |
+| **Mean** | **4 Target Classes** | **114,563 (1,842)** | **0.762** | **0.791 (+0.029)** | **0.425 (+0.035)** | **22.26×** | **2.39 s total** |
 
 Reproduce on your own workstation:
 ```bash
 cargo build --release
-./target/release/pandarocs bench -n 100000 --opt-mode combo
+./target/release/pandarocs bench -n 50000 --opt-mode combo --gpu
+python3 examples/benchmark_dude.py --targets pgh2 esr1 egfr aa2ar
 ```
 
 ### Real Scaffold-Hopping & 3D-GP Potency Example (COX-1/2 NSAID Panel)
@@ -185,7 +201,8 @@ for pred in qsar.predict(pandarocs.Molecule.from_file("examples/data/nsaid_panel
 | Receptor Pocket Exclusion Volumes (PDB / mmCIF) | Yes (3D residue map + clash grad) | No | Yes |
 | 3D-Alignment GP Potency (`pIC50` / `IC50` / `ΔG` + LOO-CV) | Yes (CLI + Python + UI parity plot) | No | No |
 | Multi-Query Consensus (`Max`, `Mean`, `RRF`) | Yes | Manual | Yes |
-| Native ARM64 NEON + x86_64 AVX2+FMA SIMD | Yes | No | Yes |
+| Native ARM64 NEON + x86_64 AVX2+FMA SIMD + `wgpu` GPU | Yes (CPU + Metal/Vulkan/DX12) | No | CPU / FastROCS (CUDA) |
+| Per-Sphere Query Pharmacophore Editing (vROCS-style) | Yes (3D click + Weights UI) | No | vROCS (commercial) |
 | Streaming Out-of-Core `.prodb` v2 + 3D Pose Recovery | Yes | No | `.oeb` / FastROCS |
 | Exact Cauchy-Schwarz Zero-FN Prefilter | Yes | No | — |
 | Interactive 3D Studio UI (Apple HIG / Liquid Glass) | Yes (embedded, 0 deps) | No | vROCS (commercial) |

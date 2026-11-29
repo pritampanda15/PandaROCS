@@ -10,14 +10,20 @@ description = "Core analytical Gaussian 3D shape & pharmacophore alignment, SIMD
 keywords.workspace = true
 categories.workspace = true
 
+[features]
+default = []
+gpu = ["dep:wgpu", "dep:pollster"]
+
 [dependencies]
 bytemuck.workspace = true
 flate2.workspace = true
 memmap2.workspace = true
+pollster = { workspace = true, optional = true }
 rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+wgpu = { workspace = true, optional = true }
 
 [dev-dependencies]
 criterion.workspace = true

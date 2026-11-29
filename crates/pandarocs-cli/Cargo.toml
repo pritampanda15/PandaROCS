@@ -14,6 +14,10 @@ categories.workspace = true
 name = "pandarocs"
 path = "src/main.rs"
 
+[features]
+default = ["gpu"]
+gpu = ["pandarocs-core/gpu"]
+
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true

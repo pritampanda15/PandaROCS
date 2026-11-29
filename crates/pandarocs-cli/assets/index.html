@@ -1172,6 +1172,13 @@
       <button class="glass-btn" data-preset="hydrophobic">Hydrophobic / Ring</button>
     </div>
     <div class="weight-grid" id="weightSliders"></div>
+    <div id="querySphereSection" style="display:none;border-top:0.5px solid var(--glass-border);padding-top:10px;">
+      <div class="section-label" style="margin-bottom:6px;">
+        <span>Per-Sphere Query Overrides (Click in 3D or Below)</span>
+        <button class="glass-btn" id="btnResetSpheres" style="padding:2px 8px;font-size:10px;">Reset Spheres</button>
+      </div>
+      <div class="feature-counts" id="querySphereChips"></div>
+    </div>
     <button class="primary-btn" id="btnApplyWeights">Apply Weights &amp; Re-Screen</button>
   </div>
 </div>
@@ -1202,6 +1209,11 @@
         <div class="bench-row-top"><span>Fast-Screen Combo BFGS (4 coarse + top-1)</span><span class="tabular" id="bFastVal">Ready</span></div>
         <div class="bench-track"><div class="bench-fill" id="bFastBar" style="width:0%;background:linear-gradient(90deg,#ff9500,#ff3b30);"></div></div>
         <div class="bench-sub tabular" id="bFastSub">—</div>
+      </div>
+      <div class="bench-row" id="bGpuRow" style="display:none;">
+        <div class="bench-row-top"><span id="bGpuTitle">GPU Compute Combo (wgpu Metal/Vulkan)</span><span class="tabular" id="bGpuVal">Ready</span></div>
+        <div class="bench-track"><div class="bench-fill" id="bGpuBar" style="width:0%;background:linear-gradient(90deg,#bf5af2,#5e5ce6);"></div></div>
+        <div class="bench-sub tabular" id="bGpuSub">—</div>
       </div>
     </div>
     <button class="primary-btn" id="btnRunBench">Run Live 50k Conformer Benchmark</button>
@@ -1268,6 +1280,7 @@
     minScore: 0.0,
     bestPerMol: false,
     colorWeights: [1.0, 1.0, 1.2, 1.2, 0.75, 1.0],
+    queryFeatureScales: [],
     queries3d: [],
     pocketResidues: [],
     hits: [],
@@ -1279,6 +1292,7 @@
     filterText: "",
     hoverTargets: [],
     mousePos: null,
+    downPos: null,
     showQuery: true,
     showHit: true,
     showCloud: true,
@@ -1323,6 +1337,59 @@
       };
       container.appendChild(btn);
     }
+  }
+
+  function cycleQuerySphere(featIdx, autoRun = true) {
+    const qm = state.queries3d[0];
+    if (!qm || !qm.colors || featIdx < 0 || featIdx >= qm.colors.length) return;
+    if (state.queryFeatureScales.length !== qm.colors.length) {
+      state.queryFeatureScales = qm.colors.map((c) => (typeof c.weight_scale === "number" ? c.weight_scale : 1.0));
+    }
+    const cur = state.queryFeatureScales[featIdx];
+    const next = cur > 1.5 ? 0.0 : (cur < 0.1 ? 1.0 : 2.5);
+    state.queryFeatureScales[featIdx] = next;
+    const label = next > 1.5 ? "Required (2.5×)" : (next < 0.1 ? "Muted (0×)" : "Normal (1×)");
+    showToast(`Query ${qm.colors[featIdx].kind} #${featIdx + 1} → ${label}`);
+    renderQuerySphereChips();
+    if (autoRun && state.queryText && hasValidLibrary()) {
+      const curHit = state.hits[state.selectedIdx];
+      if (curHit) state.preferredSelectName = curHit.name;
+      runScreen();
+    }
+  }
+
+  function renderQuerySphereChips() {
+    const sec = $("querySphereSection");
+    const box = $("querySphereChips");
+    const qm = state.queries3d[0];
+    if (!qm || !qm.colors || !qm.colors.length) {
+      sec.style.display = "none";
+      box.innerHTML = "";
+      return;
+    }
+    sec.style.display = "block";
+    box.innerHTML = "";
+    qm.colors.forEach((c, i) => {
+      const sc = state.queryFeatureScales.length === qm.colors.length
+        ? state.queryFeatureScales[i]
+        : (typeof c.weight_scale === "number" ? c.weight_scale : 1.0);
+      const sty = COLOR_STYLES[c.kind] || { hex: "#8e8e93" };
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "fc-tag tabular";
+      btn.style.cursor = "pointer";
+      const badge = sc > 1.5 ? "2.5× Req" : (sc < 0.1 ? "Muted" : "1×");
+      if (sc > 1.5) {
+        btn.style.borderColor = sty.hex;
+        btn.style.background = "var(--accent-soft)";
+      } else if (sc < 0.1) {
+        btn.style.opacity = "0.45";
+        btn.style.textDecoration = "line-through";
+      }
+      btn.innerHTML = `<span class="ph-dot" style="background:${sty.hex};"></span>#${i + 1} ${c.kind} · ${badge}`;
+      btn.onclick = () => cycleQuerySphere(i, false);
+      box.appendChild(btn);
+    });
   }
 
   function renderWeightSliders() {
@@ -1496,6 +1563,7 @@
     state.sarTrainText = "";
     state.sarTrainName = "";
     state.qsarCv = null;
+    state.queryFeatureScales = [];
     state.queries3d = [];
     state.pocketResidues = [];
     state.hits = [];
@@ -1539,6 +1607,7 @@
     });
     state.queryText = state.defaultQuerySdf;
     state.queryFormat = "sdf";
+    state.queryFeatureScales = [];
     state.libText = state.defaultLibSdf;
     state.libFormat = "sdf";
     state.minScore = 0;
@@ -1562,6 +1631,7 @@
     });
     state.queryText = state.defaultQuerySdf;
     state.queryFormat = "sdf";
+    state.queryFeatureScales = [];
     state.libText = state.defaultLibSdf;
     state.libFormat = "sdf";
     state.receptorText = state.defaultPocketPdb;
@@ -1895,6 +1965,7 @@
         min_score: state.minScore,
         best_per_mol: state.bestPerMol,
         color_weights: state.colorWeights,
+        query_feature_scales: state.queryFeatureScales.length ? state.queryFeatureScales : null,
         top_k: 100,
       };
       const res = await fetch("/api/screen", {
@@ -1934,6 +2005,7 @@
       }
       renderQsarModal();
       renderLandscapeModal();
+      renderQuerySphereChips();
 
       $("teleEval").textContent = `${data.evaluated.toLocaleString()}/${data.total_conformers.toLocaleString()}`;
       $("telePruned").textContent = `${data.pruned.toLocaleString()}`;
@@ -2121,18 +2193,23 @@
 
       // Dual vROCS Pharmacophores: dashed wireframe rings for Query, glowing glass spheres for Hit!
       if (!pinTint && isQuery && state.showQueryColor) {
-        for (const c of mol.colors) {
-          if (!state.enabledColors[c.kind]) continue;
+        mol.colors.forEach((c, fi) => {
+          if (!state.enabledColors[c.kind]) return;
           const p = project(c.x, c.y, c.z, w, h);
           const sty = COLOR_STYLES[c.kind] || { hex: "#8e8e93" };
+          const sc = state.queryFeatureScales.length === mol.colors.length
+            ? state.queryFeatureScales[fi]
+            : (typeof c.weight_scale === "number" ? c.weight_scale : 1.0);
+          const stateLbl = sc > 1.5 ? "Required 2.5×" : (sc < 0.1 ? "Muted 0×" : "1×");
           hoverTargets.push({
-            sx: p.sx, sy: p.sy, r: 15, depth: p.depth + 0.08,
-            title: c.kind,
-            sub: `${mol.name} (Query Pharmacophore)`,
+            sx: p.sx, sy: p.sy, r: 16, depth: p.depth + 0.12,
+            title: `${c.kind} #${fi + 1}`,
+            sub: `${mol.name} (${stateLbl} — click to cycle)`,
             accent: sty.hex,
+            queryFeatIdx: fi,
           });
-          items.push({ type: "qcolor", depth: p.depth + 0.10, sx: p.sx, sy: p.sy, rad: c.radius * 0.96 * p.scale, kind: c.kind });
-        }
+          items.push({ type: "qcolor", depth: p.depth + 0.10, sx: p.sx, sy: p.sy, rad: c.radius * 0.96 * p.scale, kind: c.kind, weightScale: sc });
+        });
       }
       if (!pinTint && !isQuery && state.showHitColor) {
         for (const c of mol.colors) {
@@ -2305,13 +2382,47 @@
       } else if (it.type === "qcolor") {
         const sty = COLOR_STYLES[it.kind] || { rgba: [142, 142, 147] };
         const [r, g, b] = sty.rgba;
+        const sc = typeof it.weightScale === "number" ? it.weightScale : 1.0;
         ctx.save();
-        ctx.setLineDash([4, 3]);
-        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${isDark ? 0.72 : 0.62})`;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(it.sx, it.sy, it.rad, 0, Math.PI * 2);
-        ctx.stroke();
+        if (sc > 1.5) {
+          // Required (2.5×): glowing solid outer ring + inner dashed ring + 2.5× badge
+          ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, 0.95)`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(it.sx, it.sy, it.rad * 1.08, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([4, 3]);
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(it.sx, it.sy, it.rad * 0.88, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.font = '700 9px "SF Mono", ui-monospace, monospace';
+          ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+          ctx.textAlign = "center";
+          ctx.fillText("2.5×", it.sx, it.sy - it.rad * 1.15 - 3);
+        } else if (sc < 0.1) {
+          // Muted (0×): faint ghosted ring with diagonal slash
+          ctx.setLineDash([2, 4]);
+          ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, 0.28)`;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.arc(it.sx, it.sy, it.rad * 0.90, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          const d = it.rad * 0.62;
+          ctx.beginPath();
+          ctx.moveTo(it.sx - d, it.sy + d);
+          ctx.lineTo(it.sx + d, it.sy - d);
+          ctx.stroke();
+        } else {
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${isDark ? 0.72 : 0.62})`;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(it.sx, it.sy, it.rad, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         ctx.restore();
       } else if (it.type === "color") {
         const sty = COLOR_STYLES[it.kind] || { rgba: [142, 142, 147] };
@@ -2370,6 +2481,7 @@
   // Trackball + Hover Inspection + Keyboard Navigation
   canvas.addEventListener("pointerdown", (e) => {
     state.dragging = true; state.lastX = e.clientX; state.lastY = e.clientY;
+    state.downPos = { x: e.clientX, y: e.clientY };
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener("pointermove", (e) => {
@@ -2380,7 +2492,21 @@
     state.rotX = Math.max(-1.45, Math.min(1.45, state.rotX + (e.clientY - state.lastY) * 0.008));
     state.lastX = e.clientX; state.lastY = e.clientY;
   });
-  canvas.addEventListener("pointerup", () => { state.dragging = false; });
+  canvas.addEventListener("pointerup", (e) => {
+    state.dragging = false;
+    if (state.downPos && Math.hypot(e.clientX - state.downPos.x, e.clientY - state.downPos.y) < 5) {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      let hitFeat = null, bestD = Infinity;
+      for (const ht of state.hoverTargets) {
+        if (typeof ht.queryFeatIdx !== "number") continue;
+        const d = Math.hypot(ht.sx - mx, ht.sy - my);
+        if (d <= ht.r && d < bestD) { bestD = d; hitFeat = ht; }
+      }
+      if (hitFeat) cycleQuerySphere(hitFeat.queryFeatIdx, true);
+    }
+    state.downPos = null;
+  });
   canvas.addEventListener("pointerleave", () => { state.mousePos = null; $("hoverTip").style.display = "none"; });
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
@@ -2699,6 +2825,12 @@
     });
   });
 
+  $("btnResetSpheres").addEventListener("click", () => {
+    state.queryFeatureScales = [];
+    renderQuerySphereChips();
+    showToast("Reset all Query pharmacophore spheres to 1×");
+  });
+
   $("btnApplyWeights").addEventListener("click", () => {
     $("weightsModal").classList.remove("open");
     showToast("Updated pharmacophore weights");
@@ -2714,6 +2846,9 @@
       { key: "Combo", payload: { conformers: 50000, atoms: 22, opt_mode: "combo" } },
       { key: "Fast",  payload: { conformers: 50000, atoms: 22, opt_mode: "combo", optimize_top_starts: 1 } },
     ];
+    if (state.gpuDevice) {
+      runs.push({ key: "Gpu", payload: { conformers: 50000, atoms: 22, opt_mode: "combo", optimize_top_starts: 1, use_gpu: true } });
+    }
     try {
       const results = [];
       for (const r of runs) {
@@ -2874,6 +3009,7 @@
 
   setupDropzone("dzQuery", "fileQuery", false, (name, fmt, txt) => {
     state.queryText = txt; state.queryFormat = fmt;
+    state.queryFeatureScales = [];
     $("queryFileName").textContent = name;
     $("queryBadge").textContent = fmt.toUpperCase();
     $("querySub").textContent = "Query ready — click or drop to replace";
@@ -2910,7 +3046,14 @@
 
     const resp = await fetch("/api/status");
     const status = await resp.json();
-    $("hwSummary").textContent = `${status.simd_backend} • ${status.threads} Threads`;
+    state.gpuDevice = status.gpu_device || null;
+    $("hwSummary").textContent = state.gpuDevice
+      ? `${status.simd_backend} • ${status.threads}T • ${state.gpuDevice}`
+      : `${status.simd_backend} • ${status.threads} Threads`;
+    if (state.gpuDevice) {
+      $("bGpuRow").style.display = "flex";
+      $("bGpuTitle").textContent = `GPU Compute Combo — ${state.gpuDevice}`;
+    }
     state.defaultQuerySdf = status.default_query_sdf;
     state.defaultLibSdf = status.default_library_sdf;
     state.defaultPocketPdb = status.default_pocket_pdb || "";
