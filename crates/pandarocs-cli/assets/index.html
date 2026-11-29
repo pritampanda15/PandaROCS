@@ -183,6 +183,13 @@
   .glass-btn:hover { background: var(--surface-hover); }
   .glass-btn:active { transform: scale(0.97); }
   .glass-btn.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(10,132,255,0.35); }
+  .ico {
+    width: 13.5px; height: 13.5px; flex-shrink: 0;
+    stroke: currentColor; fill: none;
+    stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+    display: inline-block; vertical-align: -2px;
+  }
+  .ico-sm { width: 12px; height: 12px; stroke-width: 1.8; }
 
   .primary-btn {
     appearance: none; border: none;
@@ -712,7 +719,8 @@
         </div>
       </div>
       <span class="academic-pill" title="Strictly for Academic and Non-Commercial Research Purposes">
-        🎓 Academic &amp; Non-Commercial Only
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg>
+        Academic &amp; Non-Commercial Only
       </span>
     </div>
 
@@ -725,16 +733,20 @@
 
     <div class="titlebar-right">
       <button class="glass-btn" id="btnOpenLandscape" title="Interactive Shape vs. Color scaffold-hopping &amp; potency landscape">
-        📊 Landscape
+        <svg class="ico" viewBox="0 0 24 24"><path d="M3 3v18h18"/><circle cx="9" cy="14" r="1.5" fill="currentColor"/><circle cx="14" cy="9" r="1.5" fill="currentColor"/><circle cx="18" cy="6" r="1.5" fill="currentColor"/><circle cx="15" cy="15" r="1.5" fill="currentColor"/></svg>
+        Landscape
       </button>
       <button class="glass-btn" id="btnOpenPotency" title="Inspect 3D-ROCS Gaussian Process potency model &amp; LOO-CV parity plot">
-        🧪 Potency
+        <svg class="ico" viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v6.2L4.8 18.4A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-2.6L14 9.2V3"/><path d="M7.5 15h9"/></svg>
+        Potency
       </button>
       <button class="glass-btn" id="btnOpenWeights" title="Customize ROCS Mills-Dean pharmacophore weights">
-        ⚙ Weights
+        <svg class="ico" viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2" fill="var(--glass-elevated)"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="16" cy="12" r="2" fill="var(--glass-elevated)"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="11" cy="17" r="2" fill="var(--glass-elevated)"/></svg>
+        Weights
       </button>
       <button class="glass-btn" id="btnOpenBench" title="Run live workstation SIMD throughput benchmark">
-        ⚡ Benchmark
+        <svg class="ico" viewBox="0 0 24 24"><path d="M12 13l4-4"/><path d="M3.34 17A10 10 0 1 1 20.66 17"/><circle cx="12" cy="13" r="1.5" fill="currentColor"/></svg>
+        Benchmark
       </button>
       <div class="segmented" style="width: 112px;">
         <button class="seg-btn" id="themeLight">Light</button>
@@ -918,7 +930,10 @@
           <div class="empty-actions">
             <button class="primary-btn" id="btnEmptyQuery">↑ Upload Query</button>
             <button class="primary-btn" id="btnEmptyLib" style="background:#5856d6;box-shadow:0 6px 18px rgba(88,86,214,0.32);">↑ Upload Library</button>
-            <button class="showcase-btn" id="btnEmptyShowcase" title="Loads Ibuprofen + NSAID Panel + 11-residue COX-2 Pocket + 12-compound SAR Potency Model">✨ Full COX-2 Showcase</button>
+            <button class="showcase-btn" id="btnEmptyShowcase" title="Loads Ibuprofen + NSAID Panel + 11-residue COX-2 Pocket + 12-compound SAR Potency Model">
+              <svg class="ico" viewBox="0 0 24 24"><path d="M12 3l2.2 6.2L20 12l-5.8 2.8L12 21l-2.2-6.2L4 12l5.8-2.8L12 3z"/></svg>
+              Full COX-2 Showcase
+            </button>
             <button class="glass-btn" id="btnEmptyDemo">Basic NSAID Demo</button>
           </div>
           <div class="empty-license">Academic &amp; Non-Commercial Research License Only</div>
@@ -969,7 +984,10 @@
         <div class="dock-sep"></div>
         <button class="dock-btn active" id="togSpin">Spin</button>
         <button class="dock-btn" id="btnResetCam">Reset</button>
-        <button class="dock-btn" id="btnSnapPng" title="Export crisp 2× high-DPI publication PNG snapshot">📷 PNG</button>
+        <button class="dock-btn" id="btnSnapPng" title="Export crisp 2× high-DPI publication PNG snapshot" style="display:inline-flex;align-items:center;gap:4px;">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          PNG
+        </button>
         <button class="dock-btn" id="btnDownloadSdf">SDF</button>
         <button class="dock-btn" id="btnDownloadAllSdf">All SDF</button>
       </div>
@@ -987,7 +1005,7 @@
           </div>
         </div>
         <div class="hits-toolbar">
-          <input type="text" class="hits-search" id="inpFilterHits" placeholder="Filter hits (↑/↓ keys, 📌 to compare)…" />
+          <input type="text" class="hits-search" id="inpFilterHits" placeholder="Filter hits (↑/↓ to step, pin to compare)…" />
         </div>
         <div class="sort-row" id="sortBar">
           <span style="font-size:10px;color:var(--label-tertiary);font-weight:600;margin-right:2px;">Sort:</span>
@@ -1098,7 +1116,7 @@
         <code>pIC50 ± σ</code>, <code>IC50</code>, <code>ΔG</code>, and Applicability Domain for every aligned conformer.
       </div>
       <div style="display:flex;gap:8px;">
-        <button class="primary-btn" id="btnModalLoadSarDemo">🧪 Load COX-2 SAR Demo (12 Compounds)</button>
+        <button class="primary-btn" id="btnModalLoadSarDemo">Load COX-2 SAR Demo (12 Compounds)</button>
         <button class="glass-btn" id="btnModalUploadSar" style="border-radius:12px;padding:9px 14px;">↑ Upload SAR .sdf</button>
       </div>
     </div>
@@ -1186,7 +1204,7 @@
         <div class="bench-sub tabular" id="bFastSub">—</div>
       </div>
     </div>
-    <button class="primary-btn" id="btnRunBench">⚡ Run Live 50k Conformer Benchmark</button>
+    <button class="primary-btn" id="btnRunBench">Run Live 50k Conformer Benchmark</button>
   </div>
 </div>
 
@@ -1821,7 +1839,7 @@
           <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
             ${ic50Badge}
             <span class="hit-combo tabular">${h.scores.tanimoto_combo.toFixed(4)}</span>
-            <button class="pin-btn${isPinned ? " pinned" : ""}" data-pin="${idx}" title="Pin in 3D overlay to compare multiple aligned hits">📌</button>
+            <button class="pin-btn${isPinned ? " pinned" : ""}" data-pin="${idx}" title="Pin in 3D overlay to compare multiple aligned hits"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
           </div>
         </div>
         <div class="combo-bar-track">
@@ -1912,7 +1930,7 @@
       }
       if (state.qsarCv) {
         $("sarBadge").textContent = `${state.qsarCv.n_train} mols · Q²=${state.qsarCv.loo_q2.toFixed(2)}`;
-        $("sarSub").textContent = `LOO RMSE ${state.qsarCv.loo_rmse.toFixed(2)} • Spearman ρ ${state.qsarCv.spearman_rho.toFixed(2)} — click 🧪 Potency`;
+        $("sarSub").textContent = `LOO RMSE ${state.qsarCv.loo_rmse.toFixed(2)} • Spearman ρ ${state.qsarCv.spearman_rho.toFixed(2)} — open Potency`;
       }
       renderQsarModal();
       renderLandscapeModal();
@@ -2017,8 +2035,17 @@
           });
         }
         // Subtle residue atom joints
+        const contactNote = contact
+          ? `${contact.dist.toFixed(1)}Å ${contact.interaction === "hbond" ? "H-Bond" : (contact.interaction === "clash" ? "Steric Clash" : "Contact")}`
+          : res.kind;
         res.atoms.forEach((a, i) => {
           const p = rProj[i];
+          hoverTargets.push({
+            sx: p.sx, sy: p.sy, r: 10, depth: p.depth - 0.12,
+            title: `${res.label} · ${a.name}`,
+            sub: contactNote,
+            accent: resColor,
+          });
           items.push({
             type: "res_atom",
             depth: p.depth - 0.12,
@@ -2029,10 +2056,10 @@
         });
         // Floating 3D Residue Label Pill (e.g., ARG120, TYR355, SER530, PHE518)
         const cp = project(res.centroid[0], res.centroid[1], res.centroid[2], w, h);
-        const contactNote = contact
-          ? `${contact.dist.toFixed(1)}Å ${contact.interaction === "hbond" ? "H-Bond" : (contact.interaction === "clash" ? "Steric Clash" : "Contact")}`
-          : res.kind;
-        hoverTargets.push({ sx: cp.sx, sy: cp.sy, r: 18, title: res.label, sub: contactNote });
+        hoverTargets.push({
+          sx: cp.sx, sy: cp.sy, r: 20, depth: cp.depth + 0.35,
+          title: res.label, sub: contactNote, accent: resColor,
+        });
         items.push({
           type: "res_label",
           depth: cp.depth + 0.35,
@@ -2080,10 +2107,15 @@
       mol.atoms.forEach((a, i) => {
         if (a.z <= 1) return;
         const p = proj[i];
-        if (!isQuery && !pinTint) {
-          const sym = ELEM_SYM[a.z] || `Z${a.z}`;
-          hoverTargets.push({ sx: p.sx, sy: p.sy, r: 12, title: `${sym}${i + 1}`, sub: `${mol.name} (Hit)` });
-        }
+        const sym = ELEM_SYM[a.z] || `Z${a.z}`;
+        const role = isQuery ? "Query" : (pinTint ? "Pinned" : "Hit");
+        const accent = isQuery ? "#98989d" : (pinTint || "#0a84ff");
+        hoverTargets.push({
+          sx: p.sx, sy: p.sy, r: 13, depth: p.depth + (isQuery ? -0.02 : 0.02),
+          title: `${sym}${i + 1}`,
+          sub: `${mol.name} (${role})`,
+          accent,
+        });
         items.push({ type: "atom", depth: p.depth, sx: p.sx, sy: p.sy, z: a.z, scale: p.scale, isQuery, pinTint });
       });
 
@@ -2092,6 +2124,13 @@
         for (const c of mol.colors) {
           if (!state.enabledColors[c.kind]) continue;
           const p = project(c.x, c.y, c.z, w, h);
+          const sty = COLOR_STYLES[c.kind] || { hex: "#8e8e93" };
+          hoverTargets.push({
+            sx: p.sx, sy: p.sy, r: 15, depth: p.depth + 0.08,
+            title: c.kind,
+            sub: `${mol.name} (Query Pharmacophore)`,
+            accent: sty.hex,
+          });
           items.push({ type: "qcolor", depth: p.depth + 0.10, sx: p.sx, sy: p.sy, rad: c.radius * 0.96 * p.scale, kind: c.kind });
         }
       }
@@ -2099,7 +2138,13 @@
         for (const c of mol.colors) {
           if (!state.enabledColors[c.kind]) continue;
           const p = project(c.x, c.y, c.z, w, h);
-          hoverTargets.push({ sx: p.sx, sy: p.sy, r: 15, title: c.kind, sub: `${mol.name} Pharmacophore` });
+          const sty = COLOR_STYLES[c.kind] || { hex: "#8e8e93" };
+          hoverTargets.push({
+            sx: p.sx, sy: p.sy, r: 15, depth: p.depth + 0.16,
+            title: c.kind,
+            sub: `${mol.name} (Hit Pharmacophore)`,
+            accent: sty.hex,
+          });
           items.push({ type: "color", depth: p.depth + 0.16, sx: p.sx, sy: p.sy, rad: c.radius * 0.86 * p.scale, kind: c.kind });
         }
       }
@@ -2285,19 +2330,32 @@
       }
     }
 
-    // Live 3D Hover Inspection Tooltip
+    // Live 3D Hover Inspection Tooltip + Glowing Selection Halo
     const tip = $("hoverTip");
     if (state.mousePos && !state.dragging && state.hoverTargets.length) {
-      let best = null, bestD = Infinity;
+      let best = null, bestScore = Infinity;
       for (const ht of state.hoverTargets) {
         const d = Math.hypot(ht.sx - state.mousePos.x, ht.sy - state.mousePos.y);
-        if (d <= ht.r && d < bestD) { bestD = d; best = ht; }
+        if (d <= ht.r) {
+          // Prefer closest cursor hit; break near-ties by front-most 3D depth
+          const score = d - (ht.depth || 0) * 0.25;
+          if (score < bestScore) { bestScore = score; best = ht; }
+        }
       }
       if (best) {
+        ctx.save();
+        ctx.strokeStyle = best.accent || "#0a84ff";
+        ctx.lineWidth = 2.0;
+        ctx.globalAlpha = 0.92;
+        ctx.beginPath();
+        ctx.arc(best.sx, best.sy, Math.max(8, best.r * 0.72), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
         tip.style.display = "block";
-        tip.innerHTML = `${best.title}<small>${best.sub}</small>`;
-        tip.style.left = `${Math.min(w - 190, state.mousePos.x + 14)}px`;
-        tip.style.top = `${Math.max(12, state.mousePos.y - 28)}px`;
+        tip.innerHTML = `<span class="ph-dot" style="display:inline-block;vertical-align:middle;margin-right:6px;background:${best.accent || "#0a84ff"};"></span>${best.title}<small>${best.sub}</small>`;
+        tip.style.left = `${Math.min(w - 220, state.mousePos.x + 14)}px`;
+        tip.style.top = `${Math.max(12, state.mousePos.y - 30)}px`;
       } else {
         tip.style.display = "none";
       }
@@ -2677,7 +2735,7 @@
       showToast(`Benchmark failed: ${e.message}`);
     } finally {
       btn.disabled = false;
-      btn.textContent = "⚡ Re-Run Live 50k Conformer Benchmark";
+      btn.textContent = "Re-Run Live 50k Conformer Benchmark";
     }
   });
 
