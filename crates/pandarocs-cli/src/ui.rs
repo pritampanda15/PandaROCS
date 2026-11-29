@@ -185,6 +185,17 @@ struct Mol3dDto {
 }
 
 #[derive(Serialize)]
+struct MolPropsDto {
+    mw: f32,
+    formula: String,
+    heavy_atoms: usize,
+    hbd: usize,
+    hba: usize,
+    rings: usize,
+    ro5_pass: bool,
+}
+
+#[derive(Serialize)]
 struct HitDto {
     rank: usize,
     name: String,
@@ -193,6 +204,7 @@ struct HitDto {
     best_query_index: usize,
     scores: SimilarityScores,
     mol3d: Mol3dDto,
+    props: MolPropsDto,
     aligned_sdf: String,
     residue_contacts: Vec<ResidueContactDto>,
     potency: Option<PotencyPrediction>,
@@ -211,6 +223,154 @@ struct ScreenResponse {
     conformers_per_sec: f64,
     simd_backend: &'static str,
     threads: usize,
+}
+
+fn atomic_weight(z: u8) -> f32 {
+    match z {
+        1 => 1.008,
+        5 => 10.81,
+        6 => 12.011,
+        7 => 14.007,
+        8 => 15.999,
+        9 => 18.998,
+        14 => 28.085,
+        15 => 30.974,
+        16 => 32.06,
+        17 => 35.45,
+        35 => 79.904,
+        53 => 126.904,
+        _ => 12.011,
+    }
+}
+
+fn compute_mol_props(mol: &Molecule) -> MolPropsDto {
+    let n = mol.atoms.len();
+    let has_explicit_h = mol.atoms.iter().any(|a| a.atomic_num == 1);
+    let mut bond_order_sum = vec![0.0f32; n];
+    let mut explicit_h_neighbors = vec![0usize; n];
+    for b in &mol.bonds {
+        let a = b.a as usize;
+        let c = b.b as usize;
+        if a >= n || c >= n {
+            continue;
+        }
+        let ord = match b.order {
+            pandarocs_core::BondOrder::Single => 1.0,
+            pandarocs_core::BondOrder::Double => 2.0,
+            pandarocs_core::BondOrder::Triple => 3.0,
+            pandarocs_core::BondOrder::Aromatic => 1.5,
+        };
+        bond_order_sum[a] += ord;
+        bond_order_sum[c] += ord;
+        if mol.atoms[c].atomic_num == 1 {
+            explicit_h_neighbors[a] += 1;
+        }
+        if mol.atoms[a].atomic_num == 1 {
+            explicit_h_neighbors[c] += 1;
+        }
+    }
+
+    let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
+    let mut mw = 0.0f32;
+    let mut heavy_atoms = 0usize;
+    let mut hbd = 0usize;
+    let mut hba = 0usize;
+
+    for (i, atom) in mol.atoms.iter().enumerate() {
+        let z = atom.atomic_num;
+        mw += atomic_weight(z);
+        let sym = pandarocs_core::element::symbol_from_atomic_number(z);
+        *counts.entry(sym).or_insert(0) += 1;
+        if z > 1 {
+            heavy_atoms += 1;
+            let implicit_h = if has_explicit_h {
+                0usize
+            } else {
+                let target_val = match z {
+                    6 => 4.0,
+                    7 => 3.0,
+                    8 => 2.0,
+                    15 => 3.0,
+                    16 => 2.0,
+                    9 | 17 | 35 | 53 => 1.0,
+                    _ => 0.0,
+                };
+                let adj = target_val + (atom.formal_charge as f32) - bond_order_sum[i];
+                if adj > 0.25 {
+                    adj.round() as usize
+                } else {
+                    0
+                }
+            };
+            if implicit_h > 0 {
+                mw += (implicit_h as f32) * 1.008;
+                *counts.entry("H").or_insert(0) += implicit_h;
+            }
+            if z == 7 || z == 8 {
+                hba += 1;
+                if explicit_h_neighbors[i] + implicit_h > 0 {
+                    hbd += 1;
+                }
+            }
+        }
+    }
+
+    // Hill system molecular formula (C, H, then alphabetical)
+    let mut formula = String::new();
+    for key in ["C", "H"] {
+        if let Some(&cnt) = counts.get(key) {
+            formula.push_str(key);
+            if cnt > 1 {
+                formula.push_str(&cnt.to_string());
+            }
+        }
+    }
+    for (sym, cnt) in &counts {
+        if *sym == "C" || *sym == "H" {
+            continue;
+        }
+        formula.push_str(sym);
+        if *cnt > 1 {
+            formula.push_str(&cnt.to_string());
+        }
+    }
+
+    // Count rings via perceived aromatic/aliphatic ring features, falling back to cyclomatic number E - V + C
+    let feat_rings = mol
+        .color_features
+        .iter()
+        .filter(|f| f.color_type == pandarocs_core::ColorType::Ring)
+        .count();
+    let rings = if feat_rings > 0 {
+        feat_rings
+    } else {
+        let heavy_edges = mol
+            .bonds
+            .iter()
+            .filter(|b| {
+                mol.atoms
+                    .get(b.a as usize)
+                    .is_some_and(|a| a.atomic_num > 1)
+                    && mol
+                        .atoms
+                        .get(b.b as usize)
+                        .is_some_and(|a| a.atomic_num > 1)
+            })
+            .count();
+        heavy_edges.saturating_add(1).saturating_sub(heavy_atoms)
+    };
+
+    let ro5_pass = mw <= 500.0 && hbd <= 5 && hba <= 10;
+
+    MolPropsDto {
+        mw,
+        formula,
+        heavy_atoms,
+        hbd,
+        hba,
+        rings,
+        ro5_pass,
+    }
 }
 
 fn residue_chem_kind(res_name: &str) -> &'static str {
@@ -753,6 +913,7 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
                 best_query_index: hit.best_query_index,
                 scores: hit.scores,
                 mol3d: mol_to_dto(&aligned, &cff),
+                props: compute_mol_props(&aligned),
                 aligned_sdf,
                 residue_contacts: contacts,
                 potency: None,
@@ -829,6 +990,7 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
                 best_query_index: hit.best_query_index,
                 scores: hit.scores,
                 mol3d: mol_to_dto(&aligned, &cff),
+                props: compute_mol_props(&aligned),
                 aligned_sdf,
                 residue_contacts: contacts,
                 potency: None,

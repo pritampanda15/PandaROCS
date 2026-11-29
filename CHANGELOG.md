@@ -18,6 +18,9 @@ All notable changes to **PandaROCS** are documented in this file.
   - Optional receptor pocket `.pdb`/`.cif` upload with clash penalty slider and 3D pocket wireframe overlay.
   - Dual **Query (`Q-Color` dashed rings) vs. Hit (`H-Color` filled spheres)** pharmacophore overlay.
   - Interactive **⚙ Weights** vROCS pharmacophore force field editor with presets (`Balanced`, `H-Bond Focus`, `Electrostatic`, `Hydrophobic / Ring`).
+  - Interactive **`📊 Landscape`** Shape vs. Color scaffold-hopping & potency scatter plot (quadrant guides, `pIC50` coloring, click-to-select-in-3D).
+  - **Multi-Hit 3D Overlay / Compare (`📌` Pin)**: Pin up to 4 aligned hits simultaneously in distinct jewel tones inside the 3D binding pocket.
+  - **1-Click `✨ Full COX-2 Showcase`**, live **3D Hover Inspection Tooltips** (atoms, pharmacophores, pocket residues), **2× High-DPI `📷 PNG` publication snapshot export**, real-time **Drug-Likeness & Lipinski Ro5** pills (`Formula`, `MW`, `HBD`, `HBA`, `Rings`, `Ro5 ✓`), and instant **`Combo` / `IC50` / `Shape` / `Color`** hit sorting.
   - Ranked Hits filter bar, `Best/Mol` deduplication toggle, `↑`/`↓` keyboard navigation, **TSV** export, and **All SDF** batch aligned pose export.
 
 ## [0.1.0] - 2026-11-28

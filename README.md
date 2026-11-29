@@ -105,8 +105,8 @@ Launch the built-in zero-dependency **PandaROCS Studio** directly from the Rust 
 ```
 
 - Starts cleanly **blank** ready for your `.sdf`, `.mol`, `.mol2`, `.sdf.gz`, `.mol2.gz` uploads, or click **Local .prodb** to screen million-conformer `.prodb` files directly from disk with live 3D hit reconstruction.
-- Click **NSAID Demo** anytime to explore the built-in COX-1/2 scaffold-hopping showcase.
-- Upload an optional `.pdb` or `.cif` binding pocket for steric exclusion volumes, customize pharmacophore weights in **⚙ Weights**, step through hits with `↑` / `↓`, and export **TSV**, **single SDF**, or **All Top-K Aligned SDF**.
+- Click **`✨ Full COX-2 Showcase`** for a 1-click guided tour loading Ibuprofen + NSAID Panel + 11-residue COX-2 Active Site (with `ARG120`/`TYR355` H-bonds) + 12-compound 3D-GP SAR Potency Model.
+- Explore the interactive **`📊 Landscape`** Shape vs. Color scaffold-hopping scatter plot (colored by predicted `IC50`, click any dot to inspect in 3D), **`📌` pin up to 4 hits simultaneously in 3D** for visual scaffold comparison, sort hits live by **`IC50` / `Combo` / `Shape` / `Color`**, hover atoms & residues for live 3D inspection, inspect **Drug-Likeness (`Formula`, `MW`, `HBD`, `HBA`, `Rings`, `Ro5 ✓`)**, and export **2× High-DPI `📷 PNG` snapshots**, **TSV**, **single SDF**, or **All Top-K Aligned SDF**.
 
 ### 3. CLI Usage
 
