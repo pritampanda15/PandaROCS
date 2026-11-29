@@ -1,3 +1,5 @@
+mod ui;
+
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 use pandarocs_core::{
@@ -209,6 +211,21 @@ enum Commands {
         /// Optional fast-screen top starts (1..=4).
         #[arg(long)]
         optimize_top_starts: Option<usize>,
+    },
+
+    /// Launch the interactive Apple HIG / Liquid Glass 3D screening web studio.
+    Ui {
+        /// Bind host address.
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+
+        /// TCP port for the local web studio.
+        #[arg(short, long, default_value_t = 7878)]
+        port: u16,
+
+        /// Do not automatically open the system browser.
+        #[arg(long, default_value_t = false)]
+        no_open: bool,
     },
 }
 
@@ -546,6 +563,12 @@ fn main() -> Result<()> {
             opt_mode,
             optimize_top_starts,
         } => run_builtin_benchmark(conformers, atoms, opt_mode.into(), optimize_top_starts),
+
+        Commands::Ui {
+            host,
+            port,
+            no_open,
+        } => ui::run_ui_server(&host, port, !no_open),
     }
 }
 
@@ -627,7 +650,7 @@ fn run_builtin_benchmark(
 }
 
 /// Deterministic LCG synthetic drug-like 3D molecule generator for repeatable workstation benchmarking.
-fn synthesize_druglike_molecule(seed: u64, n_atoms: usize) -> Molecule {
+pub(crate) fn synthesize_druglike_molecule(seed: u64, n_atoms: usize) -> Molecule {
     let mut state = seed
         .wrapping_mul(6364136223846793005)
         .wrapping_add(1442695040888963407);

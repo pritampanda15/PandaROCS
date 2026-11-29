@@ -12,6 +12,7 @@ All notable changes to **PandaROCS** are documented in this file.
   - Analytical 7D quaternion BFGS optimizer with multi-start inertial alignment (4-start and 10-start modes, plus fast-screen top-start filtering) and full ROCS metric suite (`TanimotoCombo`, `ShapeTanimoto`, `ColorTanimoto`, `RefTverskyCombo`, `FitTverskyCombo`).
   - Zero-copy memory-mapped `.prodb` binary conformer store with 32-byte SIMD-aligned SoA pools, pre-canonicalized principal-axis frames, and mathematically exact Cauchy-Schwarz prefiltering.
   - Native SDF (V2000 & V3000) and Tripos MOL2 readers with `.gz` compression support and aligned pose SDF V2000 writer.
-- **CLI (`pandarocs`)**: `index`, `screen`, `align`, `info`, and `bench` subcommands.
+- **CLI (`pandarocs`)**: `index`, `screen`, `align`, `info`, `bench`, and `ui` subcommands.
+- **PandaROCS Studio UI (`pandarocs ui`)**: Zero-dependency embedded Rust web studio designed following Apple Human Interface Guidelines (macOS Sequoia / Liquid Glass frosted translucency, adaptive Light & Dark mode, interactive 3D molecular + Gaussian cloud + ROCS pharmacophore sphere overlay, drag-and-drop SDF/MOL2 screening, aligned SDF export, and live workstation SIMD benchmark sheet).
 - **Python Bindings (`pandarocs-py`)**: PyO3 + maturin bindings releasing the GIL during parallel screening, with full `.pyi` type stubs.
 - **Validation & Benchmarks**: NSAID COX-inhibitor scaffold-hopping dataset, finite-difference gradient tests, Criterion benchmarks, and GitHub Actions CI.

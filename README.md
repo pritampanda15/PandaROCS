@@ -8,6 +8,8 @@
 [![Rust 1.78+](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](https://www.rust-lang.org/)
 [![License: Academic](https://img.shields.io/badge/license-Academic%20Research%20Only-blue.svg)](LICENSE)
 
+![PandaROCS Studio — Apple HIG / Liquid Glass 3D Shape & Pharmacophore UI](docs/studio-preview.png)
+
 ---
 
 ## Why PandaROCS?
@@ -84,7 +86,16 @@ cargo build --release
 
 The optimized binary is written to `target/release/pandarocs`.
 
-### 2. CLI Usage
+### 2. Interactive Apple HIG Web Studio (`pandarocs ui`)
+
+Launch the built-in zero-dependency **PandaROCS Studio** directly from the Rust binary (macOS Sequoia / Liquid Glass UI with adaptive Light & Dark mode, interactive 3D molecular + pharmacophore sphere overlay, drag-and-drop `.sdf`/`.mol2` screening, aligned SDF export, and live workstation SIMD benchmarks):
+
+```bash
+./target/release/pandarocs ui
+# Opens http://127.0.0.1:7878 automatically (pass --no-open or --port 8080 as needed)
+```
+
+### 3. CLI Usage
 
 **Pairwise 3D alignment + aligned SDF export:**
 ```bash
@@ -117,7 +128,7 @@ pandarocs screen \
 
 > **Tip:** Passing `--min-score` automatically activates PandaROCS's mathematically exact **Cauchy-Schwarz upper-bound prefilter**, pruning incompatible conformer volumes/pharmacophores in $O(1)$ with **zero false negatives**.
 
-### 3. Python API (`pyo3` + `maturin`)
+### 4. Python API (`pyo3` + `maturin`)
 
 ```bash
 pip install maturin
@@ -142,7 +153,7 @@ for h in hits[:5]:
     print(h)
 ```
 
-### 4. Rust Library Usage
+### 5. Rust Library Usage
 
 Add `pandarocs-core` to your `Cargo.toml` and call `align_molecules`, `ProdbBuilder`, `ProdbStore`, and `screen_prodb`:
 
