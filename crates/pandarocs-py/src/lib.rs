@@ -1,3 +1,5 @@
+#![allow(clippy::useless_conversion)]
+
 use pandarocs_core::{
     active_simd_backend, align_molecules, compute_enrichment as core_compute_enrichment,
     parse_mol2, parse_sdf, perceive_color_features, read_molecules_file, screen_prodb_multi,

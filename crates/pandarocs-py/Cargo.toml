@@ -3,7 +3,7 @@ name = "pandarocs-py"
 version = "0.2.0"
 edition = "2021"
 rust-version = "1.78"
-license-file = "../../LICENSE"
+license-file = "LICENSE"
 repository = "https://github.com/pritampanda15/PandaROCS"
 description = "Python bindings for PandaROCS 3D shape and pharmacophore screening (Academic & Non-Commercial Research Only)"
 
@@ -15,3 +15,7 @@ crate-type = ["cdylib"]
 pandarocs-core = { path = "../pandarocs-core" }
 pyo3 = { version = "0.22", features = ["extension-module"] }
 rayon = "1.10"
+
+[profile.release]
+opt-level = 3
+strip = "none"
