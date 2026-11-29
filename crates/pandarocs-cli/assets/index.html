@@ -806,7 +806,7 @@
         <button class="dock-btn active" id="togCloud">Cloud</button>
         <button class="dock-btn active" id="togQueryColor" title="Dashed rings for Query pharmacophores">Q-Color</button>
         <button class="dock-btn active" id="togHitColor" title="Filled spheres for Aligned Hit pharmacophores">H-Color</button>
-        <button class="dock-btn active" id="togPocket" style="display:none;">Pocket</button>
+        <button class="dock-btn active" id="togPocket" style="display:none;" title="Toggle 3D binding-pocket residue sticks, labels &amp; contacts">Residues</button>
         <div class="dock-sep"></div>
         <button class="dock-btn active" id="togSpin">Spin</button>
         <button class="dock-btn" id="btnResetCam">Reset</button>
@@ -859,6 +859,10 @@
         <div>
           <div class="section-label" style="margin-bottom:4px;"><span>Aligned Pharmacophores</span></div>
           <div class="feature-counts" id="inspFeatures"></div>
+        </div>
+        <div id="inspContactsWrap" style="display:none;">
+          <div class="section-label" style="margin-bottom:4px;"><span>Pocket Residue Map</span></div>
+          <div class="feature-counts" id="inspContacts"></div>
         </div>
       </div>
     </aside>
@@ -973,7 +977,7 @@
     bestPerMol: false,
     colorWeights: [1.0, 1.0, 1.2, 1.2, 0.75, 1.0],
     queries3d: [],
-    exclusionSpheres: [],
+    pocketResidues: [],
     hits: [],
     filteredIndices: [],
     selectedIdx: 0,
@@ -1125,7 +1129,7 @@
     $("dzReceptor").classList.toggle("loaded", hasRec);
     $("btnClearReceptor").style.display = hasRec ? "inline-flex" : "none";
     $("clashControlRow").style.display = hasRec ? "flex" : "none";
-    $("togPocket").style.display = state.exclusionSpheres.length ? "inline-flex" : "none";
+    $("togPocket").style.display = state.pocketResidues.length ? "inline-flex" : "none";
     $("consensusRow").style.display = state.queries3d.length > 1 ? "flex" : "none";
 
     $("dzLib").style.display = state.libSource === "upload" ? "block" : "none";
@@ -1167,6 +1171,8 @@
     $("inspFitTv").textContent = "—";
     $("inspAtoms").textContent = "—";
     $("inspFeatures").innerHTML = "";
+    $("inspContacts").innerHTML = "";
+    $("inspContactsWrap").style.display = "none";
     $("teleEval").textContent = "—";
     $("telePruned").textContent = "—";
     $("teleTime").textContent = "—";
@@ -1182,7 +1188,7 @@
     state.prodbLoaded = false;
     state.receptorText = "";
     state.queries3d = [];
-    state.exclusionSpheres = [];
+    state.pocketResidues = [];
     state.hits = [];
     state.filteredIndices = [];
     state.selectedIdx = 0;
@@ -1275,7 +1281,7 @@
     $("hudCombo").textContent = hit.scores.tanimoto_combo.toFixed(4);
     $("hudShape").textContent = hit.scores.shape_tanimoto.toFixed(3);
     $("hudColor").textContent = hit.scores.color_tanimoto.toFixed(3);
-    if (state.exclusionSpheres.length > 0) {
+    if (state.pocketResidues.length > 0) {
       $("hudClashWrap").style.display = "block";
       $("hudClash").textContent = hit.scores.clash_score.toFixed(3);
     } else {
@@ -1298,6 +1304,35 @@
       tag.className = "fc-tag tabular";
       tag.innerHTML = `<span class="ph-dot" style="background:${sty.hex};"></span>${kind} ×${n}`;
       fc.appendChild(tag);
+    }
+
+    // Pocket Residue Contact Mapping (H-Bond / Clash / Hydrophobic Contact)
+    const contacts = hit.residue_contacts || [];
+    const cw = $("inspContactsWrap");
+    const cc = $("inspContacts");
+    cc.innerHTML = "";
+    if (contacts.length > 0) {
+      cw.style.display = "block";
+      for (const c of contacts.slice(0, 8)) {
+        const dotColor = c.interaction === "clash"
+          ? "#ff453a"
+          : (c.interaction === "hbond" ? "#32ade6" : "#a2845e");
+        const suffix = c.interaction === "clash"
+          ? "Clash"
+          : (c.interaction === "hbond" ? "H-Bond" : `${c.dist.toFixed(1)}Å`);
+        const tag = document.createElement("span");
+        tag.className = "fc-tag tabular";
+        if (c.interaction === "clash") {
+          tag.style.borderColor = "rgba(255,69,58,0.45)";
+          tag.style.color = "#ff453a";
+        } else if (c.interaction === "hbond") {
+          tag.style.borderColor = "rgba(50,173,230,0.45)";
+        }
+        tag.innerHTML = `<span class="ph-dot" style="background:${dotColor};"></span>${c.label} · ${c.dist.toFixed(1)}Å${c.interaction !== "contact" ? " " + suffix : ""}`;
+        cc.appendChild(tag);
+      }
+    } else {
+      cw.style.display = "none";
     }
     computeCameraBounds();
   }
@@ -1330,7 +1365,7 @@
       row.dataset.idx = String(idx);
       const shapePct = Math.min(50, (h.scores.shape_tanimoto / 2) * 100);
       const colorPct = Math.min(50, (h.scores.color_tanimoto / 2) * 100);
-      const clashTag = state.exclusionSpheres.length > 0 ? ` • Clash ${h.scores.clash_score.toFixed(2)}` : "";
+      const clashTag = state.pocketResidues.length > 0 ? ` • Clash ${h.scores.clash_score.toFixed(2)}` : "";
       row.innerHTML = `
         <div class="hit-row-top">
           <div class="hit-name-wrap">
@@ -1395,7 +1430,7 @@
       if (!res.ok) throw new Error(data.error || "Screening failed");
 
       state.queries3d = data.queries || [];
-      state.exclusionSpheres = data.exclusion_spheres || [];
+      state.pocketResidues = data.pocket_residues || [];
       state.hits = data.hits || [];
       state.selectedIdx = 0;
 
@@ -1405,8 +1440,8 @@
       if (state.libSource === "upload") {
         $("libBadge").textContent = `${data.total_conformers} confs`;
       }
-      if (state.exclusionSpheres.length) {
-        $("recBadge").textContent = `${state.exclusionSpheres.length} spheres`;
+      if (state.pocketResidues.length) {
+        $("recBadge").textContent = `${state.pocketResidues.length} res`;
       }
 
       $("teleEval").textContent = `${data.evaluated.toLocaleString()}/${data.total_conformers.toLocaleString()}`;
@@ -1471,17 +1506,78 @@
     const isDark = state.theme === "dark";
     const items = [];
 
-    // Receptor Pocket Exclusion Spheres (soft translucent coral wireframe boundary)
-    if (state.showPocket && state.exclusionSpheres.length) {
-      for (const s of state.exclusionSpheres) {
-        const p = project(s.x, s.y, s.z, w, h);
-        items.push({
-          type: "pocket",
-          depth: p.depth - 0.8,
-          sx: p.sx,
-          sy: p.sy,
-          rad: s.radius * 0.72 * p.scale,
+    // Receptor Binding-Pocket Residue Mapping: 3D Residue Sticks + Floating Residue Labels + H-Bond / Clash Lines
+    const activeHit = state.hits[state.selectedIdx];
+    const contactMap = {};
+    if (activeHit && activeHit.residue_contacts) {
+      for (const c of activeHit.residue_contacts) contactMap[c.label] = c;
+    }
+
+    const RES_COLORS = {
+      basic:       { dark: "#7d7aff", light: "#5856d6" },
+      acidic:      { dark: "#ff6961", light: "#ff3b30" },
+      polar:       { dark: "#5ac8fa", light: "#0099cc" },
+      hydrophobic: { dark: "#c4a47c", light: "#8c6d46" },
+    };
+
+    if (state.showPocket && state.pocketResidues.length) {
+      for (const res of state.pocketResidues) {
+        const contact = contactMap[res.label];
+        const rProj = res.atoms.map((a) => project(a.x, a.y, a.z_coord, w, h));
+        const sty = RES_COLORS[res.kind] || RES_COLORS.hydrophobic;
+        const resColor = contact && contact.interaction === "clash"
+          ? "#ff453a"
+          : (isDark ? sty.dark : sty.light);
+
+        // Intra-residue side-chain sticks
+        for (const [ia, ib] of res.bonds) {
+          const p1 = rProj[ia], p2 = rProj[ib];
+          if (!p1 || !p2) continue;
+          items.push({
+            type: "res_bond",
+            depth: (p1.depth + p2.depth) * 0.5 - 0.15,
+            p1, p2,
+            color: resColor,
+            isClash: Boolean(contact && contact.interaction === "clash"),
+          });
+        }
+        // Subtle residue atom joints
+        res.atoms.forEach((a, i) => {
+          const p = rProj[i];
+          items.push({
+            type: "res_atom",
+            depth: p.depth - 0.12,
+            sx: p.sx, sy: p.sy,
+            z: a.z, scale: p.scale,
+            color: resColor,
+          });
         });
+        // Floating 3D Residue Label Pill (e.g., ARG120, TYR355, SER530, PHE518)
+        const cp = project(res.centroid[0], res.centroid[1], res.centroid[2], w, h);
+        items.push({
+          type: "res_label",
+          depth: cp.depth + 0.35,
+          sx: cp.sx, sy: cp.sy,
+          label: res.label,
+          kind: res.kind,
+          contact,
+        });
+      }
+
+      // Draw dashed 3D interaction lines for H-Bonds & Steric Clashes!
+      if (activeHit && activeHit.residue_contacts) {
+        for (const c of activeHit.residue_contacts) {
+          if (c.interaction !== "hbond" && c.interaction !== "clash") continue;
+          const p1 = project(c.lig_pos[0], c.lig_pos[1], c.lig_pos[2], w, h);
+          const p2 = project(c.res_pos[0], c.res_pos[1], c.res_pos[2], w, h);
+          items.push({
+            type: "interaction_line",
+            depth: (p1.depth + p2.depth) * 0.5 + 0.25,
+            p1, p2,
+            interaction: c.interaction,
+            dist: c.dist,
+          });
+        }
       }
     }
 
@@ -1527,26 +1623,88 @@
 
     const qm = activeQueryMol();
     if (state.showQuery && qm) addMolecule(qm, true);
-    const activeHit = state.hits[state.selectedIdx];
     if (state.showHit && activeHit) addMolecule(activeHit.mol3d, false);
 
     items.sort((a, b) => a.depth - b.depth);
 
     for (const it of items) {
-      if (it.type === "pocket") {
-        const pg = ctx.createRadialGradient(
-          it.sx - it.rad * 0.25, it.sy - it.rad * 0.25, it.rad * 0.05,
-          it.sx, it.sy, it.rad
-        );
-        pg.addColorStop(0, isDark ? "rgba(255, 110, 100, 0.14)" : "rgba(255, 75, 65, 0.14)");
-        pg.addColorStop(1, "rgba(255, 59, 48, 0.015)");
-        ctx.fillStyle = pg;
-        ctx.strokeStyle = isDark ? "rgba(255, 85, 75, 0.34)" : "rgba(235, 55, 45, 0.32)";
-        ctx.lineWidth = 0.95;
+      if (it.type === "res_bond") {
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.strokeStyle = it.color;
+        ctx.globalAlpha = it.isClash ? 0.85 : (isDark ? 0.52 : 0.55);
+        ctx.lineWidth = Math.max(1.6, (it.isClash ? 0.085 : 0.068) * ((it.p1.scale + it.p2.scale) * 0.5));
         ctx.beginPath();
-        ctx.arc(it.sx, it.sy, it.rad, 0, Math.PI * 2);
+        ctx.moveTo(it.p1.sx, it.p1.sy);
+        ctx.lineTo(it.p2.sx, it.p2.sy);
+        ctx.stroke();
+        ctx.restore();
+      } else if (it.type === "res_atom") {
+        const rad = Math.max(2.0, 0.16 * it.scale);
+        ctx.save();
+        ctx.globalAlpha = isDark ? 0.68 : 0.72;
+        ctx.fillStyle = it.z === 7 ? "#4da3ff" : (it.z === 8 ? "#ff5c57" : (it.z === 16 ? "#facc15" : it.color));
+        ctx.beginPath();
+        ctx.arc(it.sx, it.sy, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (it.type === "interaction_line") {
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        const col = it.interaction === "clash" ? "#ff453a" : "#32ade6";
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(it.p1.sx, it.p1.sy);
+        ctx.lineTo(it.p2.sx, it.p2.sy);
+        ctx.stroke();
+        // Distance badge at midpoint
+        const mx = (it.p1.sx + it.p2.sx) * 0.5;
+        const my = (it.p1.sy + it.p2.sy) * 0.5;
+        ctx.setLineDash([]);
+        ctx.font = '600 9.5px "SF Mono", ui-monospace, monospace';
+        const txt = `${it.dist.toFixed(1)}Å`;
+        const tw = ctx.measureText(txt).width + 8;
+        ctx.fillStyle = isDark ? "rgba(18, 22, 30, 0.88)" : "rgba(255, 255, 255, 0.92)";
+        ctx.beginPath();
+        ctx.roundRect(mx - tw / 2, my - 8, tw, 15, 5);
+        ctx.fill();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.fillStyle = col;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(txt, mx, my);
+        ctx.restore();
+      } else if (it.type === "res_label") {
+        ctx.save();
+        ctx.font = '650 10px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+        const isClash = it.contact && it.contact.interaction === "clash";
+        const isHb = it.contact && it.contact.interaction === "hbond";
+        const txt = it.label;
+        const tw = ctx.measureText(txt).width + 11;
+        const th = 17;
+        const rx = it.sx - tw / 2;
+        const ry = it.sy - th / 2;
+        ctx.fillStyle = isClash
+          ? "rgba(255, 59, 48, 0.24)"
+          : (isHb ? "rgba(50, 173, 230, 0.22)" : (isDark ? "rgba(26, 30, 40, 0.78)" : "rgba(255, 255, 255, 0.84)"));
+        ctx.strokeStyle = isClash
+          ? "rgba(255, 69, 58, 0.80)"
+          : (isHb ? "rgba(50, 173, 230, 0.80)" : (isDark ? "rgba(255, 255, 255, 0.18)" : "rgba(0, 0, 0, 0.14)"));
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.roundRect(rx, ry, tw, th, 999);
         ctx.fill();
         ctx.stroke();
+        ctx.fillStyle = isClash
+          ? "#ff6961"
+          : (isHb ? (isDark ? "#64d2ff" : "#007aff") : (isDark ? "#e5e5ea" : "#2c2c2e"));
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(txt, it.sx, it.sy + 0.5);
+        ctx.restore();
       } else if (it.type === "cloud") {
         const g = ctx.createRadialGradient(it.sx, it.sy, 0, it.sx, it.sy, it.rad);
         if (it.isQuery) {
@@ -1840,7 +1998,7 @@
 
   $("btnClearReceptor").addEventListener("click", () => {
     state.receptorText = "";
-    state.exclusionSpheres = [];
+    state.pocketResidues = [];
     $("recFileName").textContent = "Add Pocket Exclusion (.pdb/.cif)";
     $("recBadge").textContent = "Off";
     $("recSub").textContent = "Penalizes steric clashes into protein walls";

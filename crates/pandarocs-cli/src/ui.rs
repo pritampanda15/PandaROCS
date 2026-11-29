@@ -4,13 +4,14 @@
 
 use anyhow::{Context, Result};
 use pandarocs_core::{
-    active_simd_backend, parse_mol2, parse_sdf, perceive_color_features, screen_prodb_multi,
-    screen_slice_multi, write_sdf, AlignConfig, CanonicalExclusion, ColorForceField, ConformerRep,
-    ConsensusMode, ExclusionVolume, Molecule, MultiStart, OptMode, ProdbStore, ScoreMetric,
-    ScoringParams, ScreenConfig, SimilarityScores,
+    active_simd_backend, element::covalent_radius, parse_mol2, parse_sdf, perceive_color_features,
+    screen_prodb_multi, screen_slice_multi, write_sdf, AlignConfig, CanonicalExclusion,
+    ColorForceField, ConformerRep, ConsensusMode, ExclusionVolume, Molecule, MultiStart, OptMode,
+    ProdbStore, ScoreMetric, ScoringParams, ScreenConfig, SimilarityScores,
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
@@ -137,11 +138,34 @@ struct ColorDto {
 }
 
 #[derive(Serialize)]
-struct ExclusionDto {
+struct PocketAtomDto {
+    z: u8,
+    name: String,
     x: f32,
     y: f32,
-    z: f32,
-    radius: f32,
+    z_coord: f32,
+}
+
+#[derive(Serialize)]
+struct PocketResidueDto {
+    label: String,
+    res_name: String,
+    chain_id: String,
+    res_seq: i32,
+    kind: &'static str,
+    centroid: [f32; 3],
+    atoms: Vec<PocketAtomDto>,
+    bonds: Vec<(u16, u16)>,
+}
+
+#[derive(Serialize)]
+struct ResidueContactDto {
+    label: String,
+    res_kind: &'static str,
+    interaction: &'static str,
+    dist: f32,
+    lig_pos: [f32; 3],
+    res_pos: [f32; 3],
 }
 
 #[derive(Serialize)]
@@ -163,12 +187,13 @@ struct HitDto {
     scores: SimilarityScores,
     mol3d: Mol3dDto,
     aligned_sdf: String,
+    residue_contacts: Vec<ResidueContactDto>,
 }
 
 #[derive(Serialize)]
 struct ScreenResponse {
     queries: Vec<Mol3dDto>,
-    exclusion_spheres: Vec<ExclusionDto>,
+    pocket_residues: Vec<PocketResidueDto>,
     hits: Vec<HitDto>,
     total_conformers: u64,
     evaluated: u64,
@@ -177,6 +202,148 @@ struct ScreenResponse {
     conformers_per_sec: f64,
     simd_backend: &'static str,
     threads: usize,
+}
+
+fn residue_chem_kind(res_name: &str) -> &'static str {
+    match res_name.to_ascii_uppercase().as_str() {
+        "ARG" | "LYS" | "HIS" | "HIP" | "HID" | "HIE" => "basic",
+        "ASP" | "GLU" => "acidic",
+        "SER" | "THR" | "ASN" | "GLN" | "TYR" | "CYS" => "polar",
+        _ => "hydrophobic",
+    }
+}
+
+fn build_pocket_residues(ev: &ExclusionVolume) -> Vec<PocketResidueDto> {
+    let mut grouped: BTreeMap<(String, i32, String), Vec<&pandarocs_core::ExclusionSphere>> =
+        BTreeMap::new();
+    for s in &ev.spheres {
+        grouped
+            .entry((s.chain_id.clone(), s.res_seq, s.res_name.clone()))
+            .or_default()
+            .push(s);
+    }
+
+    let mut out = Vec::with_capacity(grouped.len());
+    for ((chain_id, res_seq, res_name), atoms_ref) in grouped {
+        let label = atoms_ref[0].residue_label();
+        let kind = residue_chem_kind(&res_name);
+
+        let mut cx = 0.0f32;
+        let mut cy = 0.0f32;
+        let mut cz = 0.0f32;
+        let mut atoms = Vec::with_capacity(atoms_ref.len());
+        for a in &atoms_ref {
+            cx += a.coords[0];
+            cy += a.coords[1];
+            cz += a.coords[2];
+            atoms.push(PocketAtomDto {
+                z: a.atomic_num,
+                name: a.atom_name.clone(),
+                x: a.coords[0],
+                y: a.coords[1],
+                z_coord: a.coords[2],
+            });
+        }
+        let inv = 1.0 / (atoms.len().max(1) as f32);
+        let centroid = [cx * inv, cy * inv, cz * inv];
+
+        // Infer intra-residue covalent bonds for clean 3D residue stick visualization
+        let mut bonds = Vec::new();
+        for i in 0..atoms.len() {
+            let ri = covalent_radius(atoms[i].z);
+            for j in (i + 1)..atoms.len() {
+                let rj = covalent_radius(atoms[j].z);
+                let dx = atoms[i].x - atoms[j].x;
+                let dy = atoms[i].y - atoms[j].y;
+                let dz = atoms[i].z_coord - atoms[j].z_coord;
+                let d = (dx * dx + dy * dy + dz * dz).sqrt();
+                if d >= 0.45 && d <= ri + rj + 0.42 {
+                    bonds.push((i as u16, j as u16));
+                }
+            }
+        }
+
+        out.push(PocketResidueDto {
+            label,
+            res_name,
+            chain_id,
+            res_seq,
+            kind,
+            centroid,
+            atoms,
+            bonds,
+        });
+    }
+    out
+}
+
+fn compute_residue_contacts(
+    mol: &Molecule,
+    residues: &[PocketResidueDto],
+) -> Vec<ResidueContactDto> {
+    if residues.is_empty() {
+        return Vec::new();
+    }
+    let mut contacts = Vec::new();
+    for res in residues {
+        let mut best_d = f32::INFINITY;
+        let mut best_lig = [0.0f32; 3];
+        let mut best_res = [0.0f32; 3];
+        let mut best_hbond_d = f32::INFINITY;
+        let mut best_hb_lig = [0.0f32; 3];
+        let mut best_hb_res = [0.0f32; 3];
+
+        for la in mol.heavy_atoms() {
+            let l_polar = matches!(la.atomic_num, 7 | 8);
+            for ra in &res.atoms {
+                let dx = la.coords[0] - ra.x;
+                let dy = la.coords[1] - ra.y;
+                let dz = la.coords[2] - ra.z_coord;
+                let d = (dx * dx + dy * dy + dz * dz).sqrt();
+                if d < best_d {
+                    best_d = d;
+                    best_lig = la.coords;
+                    best_res = [ra.x, ra.y, ra.z_coord];
+                }
+                if l_polar && matches!(ra.z, 7 | 8) && d < best_hbond_d {
+                    best_hbond_d = d;
+                    best_hb_lig = la.coords;
+                    best_hb_res = [ra.x, ra.y, ra.z_coord];
+                }
+            }
+        }
+
+        if best_d < 2.65 {
+            contacts.push(ResidueContactDto {
+                label: res.label.clone(),
+                res_kind: res.kind,
+                interaction: "clash",
+                dist: best_d,
+                lig_pos: best_lig,
+                res_pos: best_res,
+            });
+        } else if best_hbond_d <= 3.55 {
+            contacts.push(ResidueContactDto {
+                label: res.label.clone(),
+                res_kind: res.kind,
+                interaction: "hbond",
+                dist: best_hbond_d,
+                lig_pos: best_hb_lig,
+                res_pos: best_hb_res,
+            });
+        } else if best_d <= 4.50 {
+            contacts.push(ResidueContactDto {
+                label: res.label.clone(),
+                res_kind: res.kind,
+                interaction: "contact",
+                dist: best_d,
+                lig_pos: best_lig,
+                res_pos: best_res,
+            });
+        }
+    }
+    contacts.sort_by(|a, b| a.dist.total_cmp(&b.dist));
+    contacts
 }
 
 fn mol_to_dto(mol: &Molecule, cff: &ColorForceField) -> Mol3dDto {
@@ -490,40 +657,34 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
         consensus,
     };
 
-    let build_exclusions =
-        |q_reps: &[ConformerRep]| -> (Option<Vec<Option<CanonicalExclusion>>>, Vec<ExclusionDto>) {
-            if let Some(rec_txt) = req
-                .receptor_text
-                .as_deref()
-                .filter(|s| !s.trim().is_empty())
-            {
-                let fmt = req.receptor_format.as_deref().unwrap_or("pdb");
-                let mut excls = Vec::with_capacity(query_mols.len());
-                let mut visual_spheres = Vec::new();
-                for (qi, (qm, qr)) in query_mols.iter().zip(q_reps.iter()).enumerate() {
-                    let ev = ExclusionVolume::from_text(rec_txt, fmt, qm, req.pocket_cutoff);
-                    if qi == 0 {
-                        // Cap visual spheres at 120 closest pocket atoms for smooth 60fps canvas rendering
-                        for s in ev.spheres.iter().take(120) {
-                            visual_spheres.push(ExclusionDto {
-                                x: s.coords[0],
-                                y: s.coords[1],
-                                z: s.coords[2],
-                                radius: s.radius,
-                            });
-                        }
-                    }
-                    excls.push(if ev.is_empty() {
-                        None
-                    } else {
-                        Some(ev.to_canonical(&qr.orig_to_canonical))
-                    });
+    let build_exclusions = |q_reps: &[ConformerRep]| -> (
+        Option<Vec<Option<CanonicalExclusion>>>,
+        Vec<PocketResidueDto>,
+    ) {
+        if let Some(rec_txt) = req
+            .receptor_text
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+        {
+            let fmt = req.receptor_format.as_deref().unwrap_or("pdb");
+            let mut excls = Vec::with_capacity(query_mols.len());
+            let mut pocket_residues = Vec::new();
+            for (qi, (qm, qr)) in query_mols.iter().zip(q_reps.iter()).enumerate() {
+                let ev = ExclusionVolume::from_text(rec_txt, fmt, qm, req.pocket_cutoff);
+                if qi == 0 {
+                    pocket_residues = build_pocket_residues(&ev);
                 }
-                (Some(excls), visual_spheres)
-            } else {
-                (None, Vec::new())
+                excls.push(if ev.is_empty() {
+                    None
+                } else {
+                    Some(ev.to_canonical(&qr.orig_to_canonical))
+                });
             }
-        };
+            (Some(excls), pocket_residues)
+        } else {
+            (None, Vec::new())
+        }
+    };
 
     let query_dtos: Vec<Mol3dDto> = query_mols.iter().map(|q| mol_to_dto(q, &cff)).collect();
 
@@ -540,7 +701,7 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
             .iter()
             .map(|q| ConformerRep::from_molecule(q, &scoring))
             .collect::<pandarocs_core::Result<Vec<_>>>()?;
-        let (excls, exclusion_spheres) = build_exclusions(&q_reps);
+        let (excls, pocket_residues) = build_exclusions(&q_reps);
 
         let report = screen_prodb_multi(&q_reps, excls.as_deref(), &store, &cfg);
 
@@ -549,6 +710,7 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
             let mut aligned =
                 store.reconstruct_aligned_molecule(hit.conf_index, &hit.transform, &cff);
             attach_sdf_props(&mut aligned, hit);
+            let contacts = compute_residue_contacts(&aligned, &pocket_residues);
             let mut sdf_buf = Vec::new();
             let _ = write_sdf(&mut sdf_buf, std::slice::from_ref(&aligned));
             let aligned_sdf = String::from_utf8(sdf_buf).unwrap_or_default();
@@ -562,12 +724,13 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
                 scores: hit.scores,
                 mol3d: mol_to_dto(&aligned, &cff),
                 aligned_sdf,
+                residue_contacts: contacts,
             });
         }
 
         return Ok(ScreenResponse {
             queries: query_dtos,
-            exclusion_spheres,
+            pocket_residues,
             hits: hit_dtos,
             total_conformers: report.total_conformers,
             evaluated: report.conformers_evaluated,
@@ -589,7 +752,7 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
         .iter()
         .map(|q| ConformerRep::from_molecule(q, &scoring))
         .collect::<pandarocs_core::Result<Vec<_>>>()?;
-    let (excls, exclusion_spheres) = build_exclusions(&q_reps);
+    let (excls, pocket_residues) = build_exclusions(&q_reps);
 
     let lib_reps: Vec<ConformerRep> = lib_mols
         .par_iter()
@@ -606,6 +769,7 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
             let mut aligned =
                 with_feats.transformed(hit.transform.rotation_matrix(), hit.transform.trans);
             attach_sdf_props(&mut aligned, hit);
+            let contacts = compute_residue_contacts(&aligned, &pocket_residues);
 
             let mut sdf_buf = Vec::new();
             let _ = write_sdf(&mut sdf_buf, std::slice::from_ref(&aligned));
@@ -620,13 +784,14 @@ fn handle_screen(body: &[u8]) -> Result<ScreenResponse> {
                 scores: hit.scores,
                 mol3d: mol_to_dto(&aligned, &cff),
                 aligned_sdf,
+                residue_contacts: contacts,
             });
         }
     }
 
     Ok(ScreenResponse {
         queries: query_dtos,
-        exclusion_spheres,
+        pocket_residues,
         hits: hit_dtos,
         total_conformers: report.total_conformers,
         evaluated: report.conformers_evaluated,

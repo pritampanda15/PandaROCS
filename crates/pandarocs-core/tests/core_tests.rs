@@ -477,16 +477,8 @@ ATOM HOH O 0.000 0.000 2.500
     // Verify finite-difference gradient with active exclusion volume
     let excl = ExclusionVolume {
         spheres: vec![
-            ExclusionSphere {
-                coords: [0.5, 0.2, 2.2],
-                radius: 1.5,
-                weight: 1.0,
-            },
-            ExclusionSphere {
-                coords: [-2.0, 1.0, 2.0],
-                radius: 1.5,
-                weight: 1.0,
-            },
+            ExclusionSphere::custom([0.5, 0.2, 2.2], 1.5, 1.0),
+            ExclusionSphere::custom([-2.0, 1.0, 2.0], 1.5, 1.0),
         ],
     };
     let can_excl = excl.to_canonical(&q_rep.orig_to_canonical);

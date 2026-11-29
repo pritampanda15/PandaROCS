@@ -1,7 +1,7 @@
-//! Receptor binding-pocket exclusion volumes (PDB & mmCIF parsing + analytical Gaussian clash penalty).
+//! Receptor binding-pocket exclusion volumes & residue mapping (PDB & mmCIF parsing + analytical Gaussian clash penalty).
 //!
-//! Prevents aligned ligand poses from protruding into the protein pocket wall during BFGS
-//! optimization—matching and extending OpenEye ROCS's `-protein` / exclusion volume mode.
+//! Preserves residue identity (`res_name`, `chain_id`, `res_seq`, `atom_name`, `atomic_num`)
+//! so both BFGS steric clash avoidance and interactive 3D residue mapping / contact analysis work seamlessly.
 
 use serde::{Deserialize, Serialize};
 use std::fs::File;
@@ -13,15 +13,61 @@ use crate::error::Result;
 use crate::math::RigidTransform;
 use crate::molecule::Molecule;
 
-/// A single spherical receptor exclusion zone in 3D space.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+/// A single heavy atom belonging to a receptor binding-pocket residue.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExclusionSphere {
     pub coords: [f32; 3],
     pub radius: f32,
     pub weight: f32,
+    /// Atomic number (e.g., 6=C, 7=N, 8=O, 16=S).
+    #[serde(default = "default_carbon")]
+    pub atomic_num: u8,
+    /// 3-letter PDB residue name (e.g., "ARG", "TYR", "SER").
+    #[serde(default)]
+    pub res_name: String,
+    /// Chain identifier (e.g., "A").
+    #[serde(default)]
+    pub chain_id: String,
+    /// Residue sequence number (e.g., 120).
+    #[serde(default)]
+    pub res_seq: i32,
+    /// PDB atom name (e.g., "NH1", "OG", "CG1").
+    #[serde(default)]
+    pub atom_name: String,
 }
 
-/// Collection of receptor pocket exclusion spheres in both original and query-canonical frames.
+fn default_carbon() -> u8 {
+    6
+}
+
+impl ExclusionSphere {
+    /// Convenience constructor for a manual steric exclusion sphere without residue metadata.
+    pub fn custom(coords: [f32; 3], radius: f32, weight: f32) -> Self {
+        Self {
+            coords,
+            radius,
+            weight,
+            atomic_num: 6,
+            res_name: "EXC".to_string(),
+            chain_id: "".to_string(),
+            res_seq: 0,
+            atom_name: "X".to_string(),
+        }
+    }
+
+    /// Short human-readable residue identifier (e.g., `"ARG120"` or `"A:ARG120"`).
+    pub fn residue_label(&self) -> String {
+        if self.res_name.is_empty() {
+            "EXC".to_string()
+        } else if self.res_seq > 0 {
+            format!("{}{}", self.res_name, self.res_seq)
+        } else {
+            self.res_name.clone()
+        }
+    }
+}
+
+/// Collection of receptor pocket atoms/exclusion spheres with residue metadata.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ExclusionVolume {
     pub spheres: Vec<ExclusionSphere>,
@@ -33,18 +79,23 @@ pub struct CanonicalExclusion {
     pub x: Vec<f32>,
     pub y: Vec<f32>,
     pub z: Vec<f32>,
-    /// Gaussian decay constant `gamma = 1 / (r_e^2)`.
+    /// Gaussian decay constant `gamma = 2 / (r_e^2)`.
     pub alpha: Vec<f32>,
     pub weight: Vec<f32>,
 }
 
+struct RawPocketAtom {
+    atomic_num: u8,
+    coords: [f32; 3],
+    res_name: String,
+    chain_id: String,
+    res_seq: i32,
+    atom_name: String,
+}
+
 impl ExclusionVolume {
-    /// Extracts pocket heavy-atom exclusion spheres from a `.pdb` or `.cif`/`.mmcif` receptor file
+    /// Extracts pocket heavy atoms & residue metadata from a `.pdb` or `.cif`/`.mmcif` receptor file
     /// within `pocket_cutoff` Angstroms of any heavy atom of `query`.
-    ///
-    /// Automatically excludes water (`HOH`/`WAT`), hydrogens, and any receptor atoms closer than
-    /// `min_dist_from_query` (default `1.2 Å`, preventing self-clashes if the PDB still contains
-    /// the co-crystallized reference ligand).
     pub fn from_receptor_file(
         path: impl AsRef<Path>,
         query: &Molecule,
@@ -64,20 +115,20 @@ impl ExclusionVolume {
         }
     }
 
-    /// Parses pocket exclusion spheres from PDB text (`ATOM` records; skips `HOH`/`WAT` & H).
+    /// Parses pocket heavy atoms & residue metadata from PDB text (`ATOM` records; skips waters & H).
     pub fn from_pdb_str(pdb: &str, query: &Molecule, pocket_cutoff: f32) -> Self {
-        let mut raw_atoms: Vec<(u8, [f32; 3])> = Vec::new();
+        let mut raw_atoms: Vec<RawPocketAtom> = Vec::new();
         for line in pdb.lines() {
-            if !line.starts_with("ATOM  ") {
+            if !line.starts_with("ATOM  ") || line.len() < 54 {
                 continue;
             }
-            if line.len() < 54 {
+            let res_name = line[17..20].trim().to_string();
+            if matches!(res_name.as_str(), "HOH" | "WAT" | "DOD" | "SOL") {
                 continue;
             }
-            let res_name = line[17..20].trim();
-            if matches!(res_name, "HOH" | "WAT" | "DOD" | "SOL") {
-                continue;
-            }
+            let atom_name = line[12..16].trim().to_string();
+            let chain_id = line[21..22].trim().to_string();
+            let res_seq = line[22..26].trim().parse::<i32>().unwrap_or(0);
             let x = match line[30..38].trim().parse::<f32>() {
                 Ok(v) => v,
                 Err(_) => continue,
@@ -93,26 +144,34 @@ impl ExclusionVolume {
             let elem_str = if line.len() >= 78 && !line[76..78].trim().is_empty() {
                 line[76..78].trim()
             } else {
-                line[12..16]
-                    .trim()
-                    .trim_start_matches(|c: char| c.is_ascii_digit())
+                atom_name.trim_start_matches(|c: char| c.is_ascii_digit())
             };
             let atomic_num = atomic_number_from_symbol(elem_str);
             if is_heavy(atomic_num) {
-                raw_atoms.push((atomic_num, [x, y, z]));
+                raw_atoms.push(RawPocketAtom {
+                    atomic_num,
+                    coords: [x, y, z],
+                    res_name,
+                    chain_id,
+                    res_seq,
+                    atom_name,
+                });
             }
         }
         Self::filter_pocket(&raw_atoms, query, pocket_cutoff)
     }
 
-    /// Parses pocket exclusion spheres from mmCIF text (`_atom_site.` loop).
+    /// Parses pocket heavy atoms & residue metadata from mmCIF text (`_atom_site.` loop).
     pub fn from_mmcif_str(cif: &str, query: &Molecule, pocket_cutoff: f32) -> Self {
-        let mut raw_atoms: Vec<(u8, [f32; 3])> = Vec::new();
+        let mut raw_atoms: Vec<RawPocketAtom> = Vec::new();
         let reader = BufReader::new(cif.as_bytes());
         let mut in_atom_loop = false;
         let mut col_idx = 0usize;
         let mut idx_group = None;
         let mut idx_comp = None;
+        let mut idx_chain = None;
+        let mut idx_seq = None;
+        let mut idx_atom = None;
         let mut idx_elem = None;
         let mut idx_x = None;
         let mut idx_y = None;
@@ -132,6 +191,9 @@ impl ExclusionVolume {
                 col_idx = 0;
                 idx_group = None;
                 idx_comp = None;
+                idx_chain = None;
+                idx_seq = None;
+                idx_atom = None;
                 idx_elem = None;
                 idx_x = None;
                 idx_y = None;
@@ -145,6 +207,21 @@ impl ExclusionVolume {
                     "_atom_site.label_comp_id" | "_atom_site.auth_comp_id" => {
                         if idx_comp.is_none() {
                             idx_comp = Some(col_idx);
+                        }
+                    }
+                    "_atom_site.auth_asym_id" | "_atom_site.label_asym_id" => {
+                        if idx_chain.is_none() {
+                            idx_chain = Some(col_idx);
+                        }
+                    }
+                    "_atom_site.auth_seq_id" | "_atom_site.label_seq_id" => {
+                        if idx_seq.is_none() {
+                            idx_seq = Some(col_idx);
+                        }
+                    }
+                    "_atom_site.label_atom_id" | "_atom_site.auth_atom_id" => {
+                        if idx_atom.is_none() {
+                            idx_atom = Some(col_idx);
                         }
                     }
                     "_atom_site.type_symbol" => idx_elem = Some(col_idx),
@@ -171,10 +248,11 @@ impl ExclusionVolume {
                             continue;
                         }
                     }
-                    if let Some(ic) = idx_comp {
-                        if matches!(cols.get(ic).copied(), Some("HOH" | "WAT" | "DOD" | "SOL")) {
-                            continue;
-                        }
+                    let res_name = idx_comp
+                        .and_then(|ic| cols.get(ic).copied())
+                        .unwrap_or("RES");
+                    if matches!(res_name, "HOH" | "WAT" | "DOD" | "SOL") {
+                        continue;
                     }
                     let elem = idx_elem.and_then(|ie| cols.get(ie).copied()).unwrap_or("C");
                     let z_num = atomic_number_from_symbol(elem);
@@ -186,7 +264,22 @@ impl ExclusionVolume {
                         cols[iy].parse::<f32>(),
                         cols[iz].parse::<f32>(),
                     ) {
-                        raw_atoms.push((z_num, [x, y, z]));
+                        raw_atoms.push(RawPocketAtom {
+                            atomic_num: z_num,
+                            coords: [x, y, z],
+                            res_name: res_name.to_string(),
+                            chain_id: idx_chain
+                                .and_then(|ic| cols.get(ic).copied())
+                                .unwrap_or("A")
+                                .to_string(),
+                            res_seq: idx_seq
+                                .and_then(|is| cols.get(is).and_then(|s| s.parse::<i32>().ok()))
+                                .unwrap_or(0),
+                            atom_name: idx_atom
+                                .and_then(|ia| cols.get(ia).copied())
+                                .unwrap_or(elem)
+                                .to_string(),
+                        });
                     }
                 }
             }
@@ -194,39 +287,64 @@ impl ExclusionVolume {
         Self::filter_pocket(&raw_atoms, query, pocket_cutoff)
     }
 
-    fn filter_pocket(raw_atoms: &[(u8, [f32; 3])], query: &Molecule, pocket_cutoff: f32) -> Self {
+    fn filter_pocket(raw_atoms: &[RawPocketAtom], query: &Molecule, pocket_cutoff: f32) -> Self {
         let q_coords: Vec<[f32; 3]> = query.heavy_atoms().map(|a| a.coords).collect();
         if q_coords.is_empty() {
             return Self::default();
         }
         let max_d2 = pocket_cutoff.max(2.0).powi(2);
-        let min_d2 = 1.2f32.powi(2); // skip overlapping co-crystal ligand atoms if accidentally in ATOM records
+        let min_d2 = 1.2f32.powi(2);
 
-        let mut spheres = Vec::new();
-        for &(z, pos) in raw_atoms {
+        // Keep entire residues if at least one heavy atom of that residue lies within pocket_cutoff
+        // so rendered residue side-chains remain intact and chemically recognizable!
+        let mut active_residues: std::collections::HashSet<(String, i32, String)> =
+            std::collections::HashSet::new();
+        for a in raw_atoms {
             let mut best_d2 = f32::INFINITY;
             for q in &q_coords {
-                let dx = pos[0] - q[0];
-                let dy = pos[1] - q[1];
-                let dz = pos[2] - q[2];
+                let dx = a.coords[0] - q[0];
+                let dy = a.coords[1] - q[1];
+                let dz = a.coords[2] - q[2];
                 let d2 = dx * dx + dy * dy + dz * dz;
                 if d2 < best_d2 {
                     best_d2 = d2;
                 }
             }
             if best_d2 <= max_d2 && best_d2 >= min_d2 {
-                // Slightly soft receptor exclusion radius (0.85 * VdW) to tolerate minor induced fit
-                spheres.push(ExclusionSphere {
-                    coords: pos,
-                    radius: vdw_radius(z) * 0.85,
-                    weight: 1.0,
-                });
+                active_residues.insert((a.chain_id.clone(), a.res_seq, a.res_name.clone()));
             }
+        }
+
+        let mut spheres = Vec::new();
+        for a in raw_atoms {
+            let key = (a.chain_id.clone(), a.res_seq, a.res_name.clone());
+            if !active_residues.contains(&key) {
+                continue;
+            }
+            // Still guard against overlapping co-crystal atoms (< 1.2 Å from query)
+            let too_close = q_coords.iter().any(|q| {
+                let dx = a.coords[0] - q[0];
+                let dy = a.coords[1] - q[1];
+                let dz = a.coords[2] - q[2];
+                dx * dx + dy * dy + dz * dz < min_d2
+            });
+            if too_close {
+                continue;
+            }
+            spheres.push(ExclusionSphere {
+                coords: a.coords,
+                radius: vdw_radius(a.atomic_num) * 0.85,
+                weight: 1.0,
+                atomic_num: a.atomic_num,
+                res_name: a.res_name.clone(),
+                chain_id: a.chain_id.clone(),
+                res_seq: a.res_seq,
+                atom_name: a.atom_name.clone(),
+            });
         }
         Self { spheres }
     }
 
-    /// Reads either PDB or mmCIF from an arbitrary `File` (helper for CLI/UI).
     pub fn from_text(text: &str, format_hint: &str, query: &Molecule, pocket_cutoff: f32) -> Self {
         let lower = format_hint.to_ascii_lowercase();
         if lower.contains("cif") || text.contains("_atom_site.Cartn_x") {
@@ -246,7 +364,6 @@ impl ExclusionVolume {
         self.spheres.len()
     }
 
-    /// Transforms exclusion spheres into the query's canonical inertial frame for fast BFGS evaluation.
     pub fn to_canonical(&self, query_orig_to_canonical: &RigidTransform) -> CanonicalExclusion {
         let n = self.spheres.len();
         let mut x = Vec::with_capacity(n);
@@ -260,7 +377,6 @@ impl ExclusionVolume {
             y.push(c[1]);
             z.push(c[2]);
             let r = s.radius.max(0.4);
-            // Smooth Gaussian steric radius exponent
             alpha.push(2.0 / (r * r));
             weight.push(s.weight);
         }
@@ -274,7 +390,6 @@ impl ExclusionVolume {
     }
 }
 
-/// Helper to check whether a file exists and is readable (used by CLI validation).
 pub fn open_receptor_file(path: impl AsRef<Path>) -> Result<File> {
     Ok(File::open(path)?)
 }
