@@ -2,17 +2,24 @@
 
 All notable changes to **PandaROCS** are documented in this file.
 
+## [0.2.0] - 2026-11-29
+
+### Added
+- **Receptor Pocket Exclusion Volumes (`exclusion.rs`)**: Native PDB and mmCIF pocket parser + smooth analytical Gaussian steric clash penalty and gradient integrated directly into 7D quaternion BFGS optimization (`--receptor`, `--pocket-cutoff`, `--clash-weight`).
+- **Multi-Query Consensus Screening (`screener.rs`)**: Screen multi-query SDF/MOL2 files with `Max`, `Mean`, and Reciprocal Rank Fusion (`RRF`) (`--fusion`).
+- **Streaming Out-of-Core `.prodb` v2 Indexer & 3D Pose Reconstruction (`store.rs`)**: Disk-backed `ProdbStreamBuilder` + `stream_molecules_file` for constant-RAM indexing of 100M+ conformers, storing heavy-atom element IDs so aligned 3D poses and covalent bonds are reconstructed directly from `.prodb` (backward-compatible with v1).
+- **Dynamic Custom Pharmacophore Weights on `.prodb`**: Custom vROCS color force field weights now recompute self-overlaps and match SDF/MOL2 scores identically on pre-indexed `.prodb` stores.
+- **Built-In Virtual Screening Enrichment Suite (`validation.rs`, `pandarocs eval`)**: Exact ROC-AUC, discrete BEDROC($\alpha=20.0$, $\alpha=80.5$), and EF0.5%/1%/5%/10%, plus `examples/benchmark_enrichment.py` for DUD-E / LIT-PCBA benchmarking.
+- **Python SMILES Prep Bridge (`pandarocs.prep_from_smiles`)**: Optional RDKit ETKDGv3 + MMFF94 conformer generator directly outputting `.prodb` databases, plus `screen_multi`, `receptor_path`, and `compute_enrichment` in `pandarocs-py`.
+- **PandaROCS Studio v0.2 (`pandarocs ui`)**:
+  - Prominent **Academic & Non-Commercial Research Only** badge and license footer.
+  - Blank-first upload workflow supporting `.sdf`, `.mol`, `.mol2`, `.sdf.gz`, `.mol2.gz`, multi-file library drops, and **direct local `.prodb` path screening** with full 3D pose reconstruction.
+  - Optional receptor pocket `.pdb`/`.cif` upload with clash penalty slider and 3D pocket wireframe overlay.
+  - Dual **Query (`Q-Color` dashed rings) vs. Hit (`H-Color` filled spheres)** pharmacophore overlay.
+  - Interactive **⚙ Weights** vROCS pharmacophore force field editor with presets (`Balanced`, `H-Bond Focus`, `Electrostatic`, `Hydrophobic / Ring`).
+  - Ranked Hits filter bar, `Best/Mol` deduplication toggle, `↑`/`↓` keyboard navigation, **TSV** export, and **All SDF** batch aligned pose export.
+
 ## [0.1.0] - 2026-11-28
 
 ### Added
-- **Core Gaussian Engine (`pandarocs-core`)**:
-  - Analytical Grant & Pickup (1996) spherical Gaussian molecular volume overlap (`p = 2.7`, Bondi and uniform-carbon radii modes).
-  - ROCS Implicit Mills-Dean 6-feature pharmacophore ("color") perception directly from molecular connectivity graphs (`Donor`, `Acceptor`, `Cation`, `Anion`, `Hydrophobe`, `Ring`) with customizable JSON force field overrides.
-  - Hardware SIMD kernels: ARM64 NEON (`float32x4_t` FMA) and x86_64 AVX2+FMA (`__m256`) with runtime feature detection and exact `f64` reference cross-validation.
-  - Analytical 7D quaternion BFGS optimizer with multi-start inertial alignment (4-start and 10-start modes, plus fast-screen top-start filtering) and full ROCS metric suite (`TanimotoCombo`, `ShapeTanimoto`, `ColorTanimoto`, `RefTverskyCombo`, `FitTverskyCombo`).
-  - Zero-copy memory-mapped `.prodb` binary conformer store with 32-byte SIMD-aligned SoA pools, pre-canonicalized principal-axis frames, and mathematically exact Cauchy-Schwarz prefiltering.
-  - Native SDF (V2000 & V3000) and Tripos MOL2 readers with `.gz` compression support and aligned pose SDF V2000 writer.
-- **CLI (`pandarocs`)**: `index`, `screen`, `align`, `info`, `bench`, and `ui` subcommands.
-- **PandaROCS Studio UI (`pandarocs ui`)**: Zero-dependency embedded Rust web studio designed following Apple Human Interface Guidelines (macOS Sequoia / Liquid Glass frosted translucency, adaptive Light & Dark mode, interactive 3D molecular + Gaussian cloud + ROCS pharmacophore sphere overlay, drag-and-drop SDF/MOL2 screening, aligned SDF export, and live workstation SIMD benchmark sheet).
-- **Python Bindings (`pandarocs-py`)**: PyO3 + maturin bindings releasing the GIL during parallel screening, with full `.pyi` type stubs.
-- **Validation & Benchmarks**: NSAID COX-inhibitor scaffold-hopping dataset, finite-difference gradient tests, Criterion benchmarks, and GitHub Actions CI.
+- Initial release of `pandarocs-core`, `pandarocs-cli`, `pandarocs-py`, ARM64 NEON + x86_64 AVX2+FMA SIMD kernels, 7D quaternion BFGS, `.prodb` v1, and Apple HIG Web Studio.

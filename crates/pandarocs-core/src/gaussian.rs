@@ -85,6 +85,8 @@ pub struct ConformerRep {
     pub atom_alpha: Vec<f32>,
     /// Gaussian amplitude `p_i` (0.0 in padding lanes so padded elements contribute zero).
     pub atom_amp: Vec<f32>,
+    /// Heavy-atom atomic numbers (padded to `padded_atoms` with 0 in padding lanes).
+    pub atom_elem: Vec<u8>,
 
     /// True number of pharmacophore ("color") features.
     pub num_colors: usize,
@@ -118,6 +120,7 @@ impl ConformerRep {
         let mut raw_coords = Vec::with_capacity(mol.atoms.len());
         let mut raw_radii = Vec::with_capacity(mol.atoms.len());
         let mut raw_weights = Vec::with_capacity(mol.atoms.len());
+        let mut raw_z = Vec::with_capacity(mol.atoms.len());
 
         for atom in &mol.atoms {
             if !params.include_hydrogens && !atom.is_heavy() {
@@ -131,6 +134,7 @@ impl ConformerRep {
             raw_radii.push(r);
             // Weight inertia frame by atomic volume (~ r^3) just like Grant & Pickup
             raw_weights.push(r * r * r);
+            raw_z.push(atom.atomic_num);
         }
 
         if raw_coords.is_empty() {
@@ -151,6 +155,7 @@ impl ConformerRep {
         let mut atom_z = vec![0.0f32; padded_atoms];
         let mut atom_alpha = vec![1.0f32; padded_atoms]; // non-zero in padding to avoid 0/0
         let mut atom_amp = vec![0.0f32; padded_atoms];
+        let mut atom_elem = vec![0u8; padded_atoms];
 
         let mut max_r2 = 0.0f32;
         for i in 0..num_atoms {
@@ -158,6 +163,7 @@ impl ConformerRep {
             atom_x[i] = c[0];
             atom_y[i] = c[1];
             atom_z[i] = c[2];
+            atom_elem[i] = raw_z[i];
             let r = raw_radii[i] as f64;
             atom_alpha[i] = (kappa / (r * r)) as f32;
             atom_amp[i] = p as f32;
@@ -193,7 +199,15 @@ impl ConformerRep {
             color_z.push(c[2]);
             let r = f.radius.max(0.25);
             color_alpha.push(1.0 / (r * r));
-            color_weight.push(f.weight);
+            // Store per-feature relative multiplier (1.0 by default); type weights come from ColorForceField at eval time
+            // so custom vROCS weights work identically on pre-indexed .prodb databases!
+            let type_w = params.color_ff.weights[f.color_type as usize];
+            let rel_w = if type_w.abs() > 1e-6 {
+                f.weight / type_w
+            } else {
+                1.0
+            };
+            color_weight.push(rel_w);
             color_type.push(f.color_type as u8);
         }
 
@@ -225,6 +239,7 @@ impl ConformerRep {
             atom_z,
             atom_alpha,
             atom_amp,
+            atom_elem,
             num_colors,
             color_x,
             color_y,
@@ -348,7 +363,7 @@ pub fn compute_color_self_overlap(
         let yi = ys[i] as f64;
         let zi = zs[i] as f64;
         let ai = alphas[i] as f64;
-        let wi = weights[i] as f64;
+        let wi = (weights[i] * cff.weights[ti as usize]) as f64;
 
         let m_ii = cff.interaction(ti, ti) as f64;
         if m_ii != 0.0 {
@@ -372,7 +387,8 @@ pub fn compute_color_self_overlap(
             let delta = (ai * aj) / (ai + aj);
             let arg = -delta * d2;
             if arg > -25.0 {
-                sum += 2.0 * m_ij * wi * (weights[j] as f64) * arg.exp();
+                let wj = (weights[j] * cff.weights[tj as usize]) as f64;
+                sum += 2.0 * m_ij * wi * wj * arg.exp();
             }
         }
     }

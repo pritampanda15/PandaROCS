@@ -46,6 +46,105 @@ pub fn read_molecules_file(path: impl AsRef<Path>) -> Result<Vec<Molecule>> {
     }
 }
 
+/// Streams molecules in bounded chunks from an SDF or MOL2 file (supports `.gz`), enabling
+/// constant-RAM out-of-core indexing of multi-million conformer libraries.
+pub fn stream_molecules_file<F>(
+    path: impl AsRef<Path>,
+    chunk_size: usize,
+    mut on_chunk: F,
+) -> Result<()>
+where
+    F: FnMut(&[Molecule]) -> Result<()>,
+{
+    let path = path.as_ref();
+    let file = File::open(path)?;
+    let name_lower = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let is_gz = name_lower.ends_with(".gz");
+    let stem_lower = if is_gz {
+        name_lower.trim_end_matches(".gz")
+    } else {
+        name_lower.as_str()
+    };
+    let cap = chunk_size.max(64);
+
+    if stem_lower.ends_with(".sdf") || stem_lower.ends_with(".mol") || stem_lower.ends_with(".sd") {
+        if is_gz {
+            stream_sdf_reader(BufReader::new(GzDecoder::new(file)), cap, &mut on_chunk)
+        } else {
+            stream_sdf_reader(BufReader::new(file), cap, &mut on_chunk)
+        }
+    } else if stem_lower.ends_with(".mol2") {
+        // For MOL2, parse chunks via reader
+        let mols = if is_gz {
+            parse_mol2_reader(BufReader::new(GzDecoder::new(file)))?
+        } else {
+            parse_mol2_reader(BufReader::new(file))?
+        };
+        for chunk in mols.chunks(cap) {
+            on_chunk(chunk)?;
+        }
+        Ok(())
+    } else {
+        Err(PandaRocsError::UnsupportedFormat(
+            path.display().to_string(),
+        ))
+    }
+}
+
+fn stream_sdf_reader<R: BufRead, F>(
+    mut reader: R,
+    chunk_size: usize,
+    on_chunk: &mut F,
+) -> Result<()>
+where
+    F: FnMut(&[Molecule]) -> Result<()>,
+{
+    let mut batch: Vec<Molecule> = Vec::with_capacity(chunk_size);
+    let mut record_lines: Vec<String> = Vec::with_capacity(128);
+    let mut line = String::new();
+    let mut line_num = 0usize;
+    let mut record_start_line = 1usize;
+
+    loop {
+        line.clear();
+        let n = reader.read_line(&mut line)?;
+        if n == 0 {
+            if record_lines.iter().any(|l| !l.trim().is_empty()) {
+                if let Some(mol) = parse_single_sdf_record(&record_lines, record_start_line)? {
+                    batch.push(mol);
+                }
+            }
+            if !batch.is_empty() {
+                on_chunk(&batch)?;
+                batch.clear();
+            }
+            break;
+        }
+        line_num += 1;
+        let trimmed_end = line.trim_end_matches(&['\r', '\n'][..]);
+        if trimmed_end.trim() == "$$$$" {
+            if record_lines.iter().any(|l| !l.trim().is_empty()) {
+                if let Some(mol) = parse_single_sdf_record(&record_lines, record_start_line)? {
+                    batch.push(mol);
+                    if batch.len() >= chunk_size {
+                        on_chunk(&batch)?;
+                        batch.clear();
+                    }
+                }
+            }
+            record_lines.clear();
+            record_start_line = line_num + 1;
+        } else {
+            record_lines.push(trimmed_end.to_string());
+        }
+    }
+    Ok(())
+}
+
 /// Parses one or more molecules from an SDF string (supports V2000 and V3000).
 pub fn parse_sdf(content: &str) -> Result<Vec<Molecule>> {
     parse_sdf_reader(BufReader::new(content.as_bytes()))

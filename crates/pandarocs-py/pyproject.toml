@@ -4,11 +4,12 @@ build-backend = "maturin"
 
 [project]
 name = "pandarocs"
-version = "0.1.0"
-description = "High-performance 3D Gaussian shape and pharmacophore ('color') virtual screener"
+version = "0.2.0"
+description = "High-performance 3D Gaussian shape and pharmacophore ('color') virtual screener (Academic & Non-Commercial Research Only)"
 readme = "../../README.md"
 requires-python = ">=3.9"
 license = { file = "../../LICENSE" }
+authors = [{ name = "Pritam Kumar Panda", email = "pritampkp15@gmail.com" }]
 keywords = ["cheminformatics", "rocs", "shape-screening", "pharmacophore", "drug-discovery"]
 classifiers = [
     "Development Status :: 4 - Beta",

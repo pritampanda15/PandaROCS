@@ -1,17 +1,24 @@
+use pandarocs_core::exclusion::{ExclusionSphere, ExclusionVolume};
 use pandarocs_core::gaussian::{
     cauchy_schwarz_max_tanimoto, grant_pickup_kappa, ConformerRep, ScoringParams, GRANT_PICKUP_P,
 };
-use pandarocs_core::io::{parse_mol2, parse_sdf, read_molecules_file, write_sdf};
+use pandarocs_core::io::{
+    parse_mol2, parse_sdf, read_molecules_file, stream_molecules_file, write_sdf,
+};
 use pandarocs_core::math::{quat_normalize_f64, quat_to_mat3_f64};
 use pandarocs_core::molecule::{Atom, Bond, BondOrder, ColorForceField, ColorType, Molecule};
 use pandarocs_core::optimizer::{
-    align_conformers, align_molecules, eval_objective_and_grad, AlignConfig, AlignScratch,
-    MultiStart, OptMode, ScoreMetric,
+    align_conformers, align_conformers_with_exclusion, align_molecules, eval_objective_and_grad,
+    eval_objective_and_grad_with_exclusion, AlignConfig, AlignScratch, MultiStart, OptMode,
+    ScoreMetric,
 };
 use pandarocs_core::pharmacophore::perceive_color_features;
-use pandarocs_core::screener::{screen_prodb, screen_slice, ScreenConfig};
+use pandarocs_core::screener::{
+    screen_prodb, screen_slice, screen_slice_multi, ConsensusMode, ScreenConfig,
+};
 use pandarocs_core::simd::{shape_overlap_and_grad_f64, shape_overlap_and_grad_simd};
-use pandarocs_core::store::{ProdbBuilder, ProdbStore};
+use pandarocs_core::store::{ProdbBuilder, ProdbStore, ProdbStreamBuilder};
+use pandarocs_core::validation::compute_enrichment;
 use std::f64::consts::PI;
 
 fn load_example_query() -> Molecule {
@@ -259,6 +266,7 @@ fn test_nsaid_scaffold_hopping_enrichment() {
         min_score: 0.0,
         best_per_mol: false,
         use_cauchy_schwarz_prefilter: false,
+        ..ScreenConfig::default()
     };
 
     let report = screen_slice(&q_rep, &lib_reps, &cfg);
@@ -322,6 +330,7 @@ fn test_prodb_roundtrip_and_cauchy_schwarz_zero_false_negatives() {
         min_score: 0.0,
         best_per_mol: false,
         use_cauchy_schwarz_prefilter: false,
+        ..ScreenConfig::default()
     };
 
     let r_mem = screen_slice(&q_rep, &lib_reps, &cfg);
@@ -427,4 +436,232 @@ NO_CHARGES
     assert!(m2[0].atoms[0].is_aromatic);
     let feats = perceive_color_features(&m2[0], &ColorForceField::implicit_mills_dean());
     assert!(feats.iter().any(|f| f.color_type == ColorType::Ring));
+}
+
+#[test]
+fn test_receptor_exclusion_volume_gradient_and_pdb_mmcif_parsing() {
+    let query = load_example_query();
+    let panel = load_example_panel();
+    let params = ScoringParams::default();
+    let q_rep = ConformerRep::from_molecule(&query, &params).unwrap();
+    let f_rep = ConformerRep::from_molecule(&panel[1], &params).unwrap(); // Flurbiprofen
+
+    // Synthetic PDB pocket atom near query (3.5 Å above ring) + water (must be skipped)
+    let pdb = "\
+ATOM      1  CA  VAL A 349       0.000   0.000   3.500  1.00 20.00           C
+ATOM      2  OG  SER A 530       2.500   1.000   2.800  1.00 20.00           O
+ATOM      3  O   HOH A 901       0.000   0.000   2.500  1.00 20.00           O
+";
+    let ev_pdb = ExclusionVolume::from_pdb_str(pdb, &query, 6.0);
+    assert_eq!(
+        ev_pdb.len(),
+        2,
+        "Expected 2 heavy pocket atoms (HOH excluded)"
+    );
+
+    let mmcif = "\
+loop_
+_atom_site.group_PDB
+_atom_site.label_comp_id
+_atom_site.type_symbol
+_atom_site.Cartn_x
+_atom_site.Cartn_y
+_atom_site.Cartn_z
+ATOM VAL C 0.000 0.000 3.500
+ATOM SER O 2.500 1.000 2.800
+ATOM HOH O 0.000 0.000 2.500
+";
+    let ev_cif = ExclusionVolume::from_mmcif_str(mmcif, &query, 6.0);
+    assert_eq!(ev_cif.len(), 2, "Expected 2 mmCIF pocket atoms");
+
+    // Verify finite-difference gradient with active exclusion volume
+    let excl = ExclusionVolume {
+        spheres: vec![
+            ExclusionSphere {
+                coords: [0.5, 0.2, 2.2],
+                radius: 1.5,
+                weight: 1.0,
+            },
+            ExclusionSphere {
+                coords: [-2.0, 1.0, 2.0],
+                radius: 1.5,
+                weight: 1.0,
+            },
+        ],
+    };
+    let can_excl = excl.to_canonical(&q_rep.orig_to_canonical);
+    let cfg = AlignConfig {
+        opt_mode: OptMode::Combo,
+        clash_weight: 0.8,
+        ..AlignConfig::default()
+    };
+    let theta = [0.85, -0.25, 0.35, 0.30, 0.4, -0.3, 0.25];
+    let eps = 1e-4;
+    let (_, grad, _, _, clash) = eval_objective_and_grad_with_exclusion(
+        &q_rep.view(),
+        &f_rep.view(),
+        &theta,
+        &cfg,
+        Some(&can_excl),
+    );
+    assert!(clash > 0.0);
+    for dim in 0..7 {
+        let mut tp = theta;
+        let mut tm = theta;
+        tp[dim] += eps;
+        tm[dim] -= eps;
+        let (fp, _, _, _, _) = eval_objective_and_grad_with_exclusion(
+            &q_rep.view(),
+            &f_rep.view(),
+            &tp,
+            &cfg,
+            Some(&can_excl),
+        );
+        let (fm, _, _, _, _) = eval_objective_and_grad_with_exclusion(
+            &q_rep.view(),
+            &f_rep.view(),
+            &tm,
+            &cfg,
+            Some(&can_excl),
+        );
+        let fd = (fp - fm) / (2.0 * eps);
+        let err = (grad[dim] - fd).abs();
+        assert!(
+            err / fd.abs().max(1e-2) < 5e-3 || err < 5e-4,
+            "Exclusion gradient mismatch dim {dim}: analytical={}, fd={}",
+            grad[dim],
+            fd
+        );
+    }
+
+    // Confirm alignment runs cleanly with exclusion volume
+    let mut scratch = AlignScratch::default();
+    let res = align_conformers_with_exclusion(
+        &q_rep.view(),
+        &f_rep.view(),
+        &cfg,
+        Some(&can_excl),
+        &mut scratch,
+    );
+    assert!(res.scores.tanimoto_combo > 0.5);
+}
+
+#[test]
+fn test_streaming_prodb_v2_and_3d_reconstruction() {
+    let query = load_example_query();
+    let panel_path = format!(
+        "{}/../../examples/data/nsaid_panel.sdf",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let params = ScoringParams::default();
+
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("stream_v2.prodb");
+
+    let mut sb = ProdbStreamBuilder::new(params.clone(), &db_path).unwrap();
+    let mut total = 0usize;
+    stream_molecules_file(&panel_path, 2, |chunk| {
+        let (added, _) = sb.push_molecules_parallel(chunk)?;
+        total += added;
+        Ok(())
+    })
+    .unwrap();
+    let stats = sb.finish(&db_path).unwrap();
+    assert_eq!(stats.version, 2);
+    assert_eq!(stats.num_conformers as usize, total);
+
+    let store = ProdbStore::open(&db_path).unwrap();
+    let q_rep = ConformerRep::from_molecule(&query, &params).unwrap();
+    let cfg = ScreenConfig {
+        align: AlignConfig {
+            scoring: params.clone(),
+            ..AlignConfig::default()
+        },
+        best_per_mol: false,
+        ..ScreenConfig::default()
+    };
+    let report = screen_prodb(&q_rep, &store, &cfg);
+    assert_eq!(report.hits.len(), total);
+    assert_eq!(report.hits[0].conf_name, "Ibuprofen_rotated");
+
+    // Reconstruct aligned Flurbiprofen directly from .prodb v2 (must recover F atom + covalent bonds!)
+    let flu_hit = report
+        .hits
+        .iter()
+        .find(|h| h.conf_name == "Flurbiprofen")
+        .unwrap();
+    let recon = store.reconstruct_aligned_molecule(
+        flu_hit.conf_index,
+        &flu_hit.transform,
+        &params.color_ff,
+    );
+    assert_eq!(recon.atoms.len(), 18, "Flurbiprofen has 18 heavy atoms");
+    assert!(
+        recon.atoms.iter().any(|a| a.atomic_num == 9),
+        "Must preserve Fluorine element ID"
+    );
+    assert!(
+        recon.bonds.len() >= 18,
+        "Must infer covalent bonds from 3D coordinates"
+    );
+    assert!(
+        !recon.color_features.is_empty(),
+        "Must preserve aligned color features"
+    );
+}
+
+#[test]
+fn test_multi_query_consensus_and_enrichment_metrics() {
+    let query1 = load_example_query();
+    let panel = load_example_panel();
+    let query2 = panel[2].clone(); // Naproxen
+    let params = ScoringParams::default();
+
+    let q_reps = vec![
+        ConformerRep::from_molecule(&query1, &params).unwrap(),
+        ConformerRep::from_molecule(&query2, &params).unwrap(),
+    ];
+    let lib_reps: Vec<_> = panel
+        .iter()
+        .map(|m| ConformerRep::from_molecule(m, &params).unwrap())
+        .collect();
+
+    for mode in [
+        ConsensusMode::Max,
+        ConsensusMode::Mean,
+        ConsensusMode::ReciprocalRank,
+    ] {
+        let cfg = ScreenConfig {
+            consensus: mode,
+            best_per_mol: false,
+            ..ScreenConfig::default()
+        };
+        let rep = screen_slice_multi(&q_reps, None, &lib_reps, &cfg);
+        assert_eq!(rep.hits.len(), panel.len());
+        // Caffeine decoy should never be rank #1 under any consensus strategy
+        assert_ne!(rep.hits[0].conf_name, "Caffeine");
+    }
+
+    // Exact ROC-AUC & BEDROC sanity check
+    let perfect = vec![
+        (2.0, true),
+        (1.8, true),
+        (1.5, true),
+        (0.9, false),
+        (0.8, false),
+        (0.5, false),
+        (0.4, false),
+        (0.3, false),
+        (0.2, false),
+        (0.1, false),
+    ];
+    let m_perf = compute_enrichment(&perfect);
+    assert!((m_perf.roc_auc - 1.0).abs() < 1e-9);
+    assert!((m_perf.bedroc_20 - 1.0).abs() < 1e-6);
+    assert!(m_perf.ef_10 > 3.0);
+
+    let worst: Vec<(f32, bool)> = perfect.iter().map(|&(s, a)| (2.0 - s, a)).collect();
+    let m_worst = compute_enrichment(&worst);
+    assert!(m_worst.roc_auc < 1e-9);
+    assert!(m_worst.bedroc_20 < 1e-6);
 }

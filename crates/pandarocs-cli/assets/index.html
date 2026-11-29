@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>PandaROCS Studio — 3D Shape &amp; Pharmacophore Screener</title>
+<title>PandaROCS Studio — 3D Shape &amp; Pharmacophore Screener (Academic Use Only)</title>
 <style>
   :root {
     --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
@@ -13,10 +13,10 @@
     --bg-canvas: radial-gradient(1200px 800px at 18% 12%, #e8f1ff 0%, #f2f4f8 48%, #eceef4 100%);
     --viewport-bg: radial-gradient(900px 620px at 50% 42%, #ffffff 0%, #f1f4fa 68%, #e5eaf3 100%);
     --glass-bg: rgba(255, 255, 255, 0.72);
-    --glass-elevated: rgba(255, 255, 255, 0.86);
-    --glass-pill: rgba(255, 255, 255, 0.78);
+    --glass-elevated: rgba(255, 255, 255, 0.88);
+    --glass-pill: rgba(255, 255, 255, 0.80);
     --glass-border: rgba(0, 0, 0, 0.08);
-    --glass-rim: rgba(255, 255, 255, 0.85);
+    --glass-rim: rgba(255, 255, 255, 0.86);
     --surface-subtle: rgba(120, 120, 128, 0.09);
     --surface-hover: rgba(120, 120, 128, 0.14);
     --surface-selected: rgba(0, 122, 255, 0.12);
@@ -28,12 +28,13 @@
     --accent: #007aff;
     --accent-hover: #0066d6;
     --accent-soft: rgba(0, 122, 255, 0.14);
-    --mint: #00b894;
     --green: #34c759;
     --orange: #ff9500;
     --red: #ff3b30;
     --indigo: #5856d6;
     --yellow: #d4a100;
+    --amber-bg: rgba(255, 149, 0, 0.12);
+    --amber-text: #b86200;
 
     --shadow-window: 0 24px 60px rgba(15, 23, 42, 0.10), 0 2px 8px rgba(15, 23, 42, 0.05);
     --shadow-pill: 0 12px 32px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.06);
@@ -45,8 +46,8 @@
     --bg-canvas: radial-gradient(1200px 800px at 18% 12%, #131c2e 0%, #0b0d13 54%, #090a0f 100%);
     --viewport-bg: radial-gradient(920px 640px at 50% 42%, #171b24 0%, #0e1118 70%, #090b10 100%);
     --glass-bg: rgba(28, 30, 38, 0.68);
-    --glass-elevated: rgba(38, 41, 52, 0.82);
-    --glass-pill: rgba(34, 37, 46, 0.78);
+    --glass-elevated: rgba(38, 41, 52, 0.84);
+    --glass-pill: rgba(34, 37, 46, 0.80);
     --glass-border: rgba(255, 255, 255, 0.10);
     --glass-rim: rgba(255, 255, 255, 0.16);
     --surface-subtle: rgba(255, 255, 255, 0.07);
@@ -60,17 +61,18 @@
     --accent: #0a84ff;
     --accent-hover: #2997ff;
     --accent-soft: rgba(10, 132, 255, 0.20);
-    --mint: #30d158;
     --green: #30d158;
     --orange: #ff9f0a;
     --red: #ff453a;
     --indigo: #5e5ce6;
     --yellow: #ffd60a;
+    --amber-bg: rgba(255, 159, 10, 0.16);
+    --amber-text: #ffb340;
 
     --shadow-window: 0 28px 70px rgba(0, 0, 0, 0.55), 0 2px 10px rgba(0, 0, 0, 0.35);
     --shadow-pill: 0 14px 36px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.25);
     --shadow-thumb: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 8px rgba(0, 0, 0, 0.45);
-    --seg-thumb: rgba(112, 118, 138, 0.48);
+    --seg-thumb: rgba(112, 118, 138, 0.50);
   }
 
   * {
@@ -93,7 +95,6 @@
 
   .tabular { font-variant-numeric: tabular-nums; }
 
-  /* Full-bleed macOS Window Shell */
   .app-shell {
     display: flex;
     flex-direction: column;
@@ -103,7 +104,7 @@
     gap: 10px;
   }
 
-  /* macOS Liquid Glass Unified Titlebar */
+  /* Unified macOS Liquid Glass Titlebar */
   .titlebar {
     height: 50px;
     flex-shrink: 0;
@@ -117,91 +118,54 @@
     -webkit-backdrop-filter: blur(30px) saturate(180%);
     border: 1px solid var(--glass-border);
     box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-pill);
+    gap: 10px;
   }
 
-  .titlebar-left {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
-
-  .traffic-lights {
-    display: flex;
-    gap: 7px;
-    align-items: center;
-    padding-right: 4px;
-  }
-  .tl {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    border: 0.5px solid rgba(0,0,0,0.14);
-  }
+  .titlebar-left { display: flex; align-items: center; gap: 12px; }
+  .traffic-lights { display: flex; gap: 7px; align-items: center; padding-right: 4px; }
+  .tl { width: 12px; height: 12px; border-radius: 50%; border: 0.5px solid rgba(0,0,0,0.14); }
   .tl-red { background: #ff5f57; }
   .tl-yellow { background: #febc2e; }
   .tl-green { background: #28c840; }
 
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-  }
+  .brand { display: flex; align-items: center; gap: 9px; }
   .brand-mark {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
+    width: 28px; height: 28px; border-radius: 8px;
     background: linear-gradient(145deg, #0a84ff 0%, #5856d6 100%);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: white;
-    font-weight: 700;
-    font-size: 13px;
-    letter-spacing: -0.02em;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-weight: 700; font-size: 13px; letter-spacing: -0.02em;
     box-shadow: 0 4px 12px rgba(10, 132, 255, 0.35), inset 0 1px 0 rgba(255,255,255,0.45);
   }
-  .brand-title {
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-  }
-  .brand-sub {
-    font-size: 11px;
-    color: var(--label-secondary);
-    font-weight: 500;
-  }
+  .brand-title { font-size: 14.5px; font-weight: 650; letter-spacing: -0.02em; }
+  .brand-sub { font-size: 10.5px; color: var(--label-secondary); font-weight: 500; }
 
-  .titlebar-center {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .hw-pill {
+  .academic-pill {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    padding: 5px 12px;
+    gap: 5px;
+    padding: 4px 10px;
     border-radius: 999px;
-    background: var(--surface-subtle);
-    border: 0.5px solid var(--glass-border);
-    font-size: 11.5px;
-    font-weight: 500;
-    color: var(--label-secondary);
-  }
-  .hw-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--green);
-    box-shadow: 0 0 8px var(--green);
+    background: var(--amber-bg);
+    border: 0.5px solid rgba(255, 149, 0, 0.28);
+    color: var(--amber-text);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
   }
 
-  .titlebar-right {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  .titlebar-center { display: flex; align-items: center; gap: 8px; }
+  .hw-pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 11px; border-radius: 999px;
+    background: var(--surface-subtle);
+    border: 0.5px solid var(--glass-border);
+    font-size: 11px; font-weight: 500; color: var(--label-secondary);
+    white-space: nowrap;
   }
+  .hw-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+  .titlebar-right { display: flex; align-items: center; gap: 7px; }
 
   .glass-btn {
     appearance: none;
@@ -209,58 +173,42 @@
     background: var(--surface-subtle);
     color: var(--label-primary);
     font-family: var(--font-sans);
-    font-size: 12.5px;
-    font-weight: 500;
-    padding: 6px 13px;
-    border-radius: 999px;
+    font-size: 12px; font-weight: 500;
+    padding: 6px 11px; border-radius: 999px;
     cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    transition: background 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
+    display: inline-flex; align-items: center; gap: 5px;
+    transition: background 0.16s ease, transform 0.12s ease;
+    white-space: nowrap;
   }
   .glass-btn:hover { background: var(--surface-hover); }
   .glass-btn:active { transform: scale(0.97); }
+  .glass-btn.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(10,132,255,0.35); }
 
   .primary-btn {
-    appearance: none;
-    border: none;
-    background: var(--accent);
-    color: #fff;
+    appearance: none; border: none;
+    background: var(--accent); color: #fff;
     font-family: var(--font-sans);
-    font-size: 13px;
-    font-weight: 600;
-    padding: 9px 16px;
-    border-radius: 12px;
-    cursor: pointer;
-    width: 100%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
+    font-size: 13px; font-weight: 600;
+    padding: 9px 15px; border-radius: 12px;
+    cursor: pointer; width: 100%;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
     box-shadow: 0 6px 18px rgba(0, 122, 255, 0.30), inset 0 1px 0 rgba(255,255,255,0.28);
-    transition: background 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
+    transition: background 0.16s ease, transform 0.12s ease;
   }
-  .primary-btn:hover {
-    background: var(--accent-hover);
-    box-shadow: 0 8px 22px rgba(0, 122, 255, 0.38), inset 0 1px 0 rgba(255,255,255,0.32);
-  }
+  .primary-btn:hover { background: var(--accent-hover); }
   .primary-btn:active { transform: scale(0.985); }
-  .primary-btn:disabled { opacity: 0.6; cursor: wait; }
+  .primary-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
-  /* Main 3-Column Apple Studio Workspace */
+  /* 3-Column Spatial Workspace */
   .workspace {
-    flex: 1;
-    min-height: 0;
+    flex: 1; min-height: 0;
     display: grid;
-    grid-template-columns: 292px 1fr 336px;
+    grid-template-columns: 304px 1fr 342px;
     gap: 10px;
   }
 
   .panel {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
+    display: flex; flex-direction: column; min-height: 0;
     border-radius: 20px;
     background: var(--glass-bg);
     backdrop-filter: blur(32px) saturate(180%);
@@ -271,255 +219,125 @@
   }
 
   .panel-scroll {
-    flex: 1;
-    overflow-y: auto;
-    padding: 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
+    flex: 1; overflow-y: auto; padding: 13px;
+    display: flex; flex-direction: column; gap: 12px;
   }
-  .panel-scroll::-webkit-scrollbar { width: 6px; }
-  .panel-scroll::-webkit-scrollbar-thumb {
-    background: rgba(128,128,128,0.25);
-    border-radius: 999px;
+  .panel-scroll::-webkit-scrollbar, .hits-list::-webkit-scrollbar { width: 6px; }
+  .panel-scroll::-webkit-scrollbar-thumb, .hits-list::-webkit-scrollbar-thumb {
+    background: rgba(128,128,128,0.25); border-radius: 999px;
   }
 
   .section-label {
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-size: 10.5px; font-weight: 650;
+    letter-spacing: 0.04em; text-transform: uppercase;
     color: var(--label-secondary);
-    margin: 0 0 7px 2px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    margin: 0 0 6px 2px;
+    display: flex; align-items: center; justify-content: space-between;
   }
 
-  /* Dropzones (Apple File Wells) */
+  /* Apple File Wells */
   .dropzone {
-    display: block;
-    position: relative;
-    border-radius: 14px;
-    padding: 12px 13px;
+    display: block; position: relative;
+    border-radius: 13px; padding: 10px 12px;
     background: var(--surface-subtle);
     border: 1px dashed var(--glass-border);
     cursor: pointer;
-    transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+    transition: border-color 0.16s ease, background 0.16s ease;
   }
   .dropzone.loaded {
     border-style: solid;
-    border-color: rgba(0, 122, 255, 0.35);
+    border-color: rgba(0, 122, 255, 0.36);
     background: var(--accent-soft);
   }
-  .dropzone:hover, .dropzone.dragover {
-    border-color: var(--accent);
-    background: var(--accent-soft);
-  }
+  .dropzone:hover, .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
   .dropzone input[type="file"] { display: none; }
-  .dz-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .dz-title {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--label-primary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+  .dz-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .dz-title { font-size: 12.5px; font-weight: 600; color: var(--label-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dz-badge {
-    font-size: 10.5px;
-    font-weight: 600;
-    padding: 2px 7px;
-    border-radius: 999px;
-    background: var(--surface-hover);
-    color: var(--label-secondary);
-    flex-shrink: 0;
+    font-size: 10px; font-weight: 650; padding: 2px 7px; border-radius: 999px;
+    background: var(--surface-hover); color: var(--label-secondary); flex-shrink: 0;
   }
-  .dropzone.loaded .dz-badge {
-    background: var(--accent);
-    color: #fff;
-  }
-  .dz-sub {
-    font-size: 11.5px;
-    color: var(--label-secondary);
-    margin-top: 4px;
-  }
+  .dropzone.loaded .dz-badge { background: var(--accent); color: #fff; }
+  .dz-sub { font-size: 11px; color: var(--label-secondary); margin-top: 3px; }
 
-  /* Empty State Overlay inside 3D Viewport */
-  .empty-state {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    pointer-events: none;
-    z-index: 5;
-    transition: opacity 0.2s ease;
-  }
-  .empty-state.hidden {
-    opacity: 0;
-    pointer-events: none;
+  .prodb-box {
     display: none;
-  }
-  .empty-card {
-    pointer-events: auto;
-    width: 420px;
-    max-width: calc(100% - 40px);
-    padding: 28px 26px;
-    border-radius: 22px;
-    text-align: center;
-    background: var(--glass-pill);
-    backdrop-filter: blur(32px) saturate(190%);
-    -webkit-backdrop-filter: blur(32px) saturate(190%);
-    border: 1px solid var(--glass-border);
-    box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-window);
-    display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 12px;
+    gap: 7px;
+    padding: 10px;
+    border-radius: 13px;
+    background: var(--surface-subtle);
+    border: 0.5px solid var(--glass-border);
   }
-  .empty-icon {
-    width: 52px;
-    height: 52px;
-    border-radius: 15px;
-    background: linear-gradient(145deg, rgba(10, 132, 255, 0.18), rgba(88, 86, 214, 0.22));
-    border: 1px solid rgba(10, 132, 255, 0.28);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--accent);
-    font-size: 24px;
-  }
-  .empty-card h3 {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 650;
-    letter-spacing: -0.02em;
-  }
-  .empty-card p {
-    margin: 0;
-    font-size: 12.5px;
-    line-height: 1.5;
-    color: var(--label-secondary);
-  }
-  .empty-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 8px;
-    margin-top: 6px;
+  .prodb-box.active { display: flex; }
+  .apple-input {
     width: 100%;
+    padding: 7px 10px;
+    border-radius: 9px;
+    border: 0.5px solid var(--glass-border);
+    background: var(--glass-elevated);
+    color: var(--label-primary);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    outline: none;
   }
-  .empty-actions .primary-btn {
-    width: auto;
-    padding: 8px 15px;
-    font-size: 12.5px;
-  }
-  .empty-hits {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    padding: 28px 18px;
-    color: var(--label-tertiary);
-    font-size: 12px;
-    gap: 6px;
-  }
-  .hud-score.hidden, .hud-legend.hidden, .hud-dock.hidden {
-    display: none;
-  }
+  .apple-input:focus { border-color: var(--accent); }
+  .prodb-row { display: flex; gap: 6px; }
+  .prodb-meta { font-size: 11px; color: var(--label-secondary); }
 
   /* Apple Segmented Control */
   .segmented {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-    padding: 2.5px;
-    border-radius: 10px;
+    display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+    padding: 2.5px; border-radius: 10px;
     background: var(--surface-subtle);
     border: 0.5px solid var(--glass-border);
     gap: 2px;
   }
   .seg-btn {
-    appearance: none;
-    border: none;
-    background: transparent;
+    appearance: none; border: none; background: transparent;
     color: var(--label-secondary);
-    font-family: var(--font-sans);
-    font-size: 12px;
-    font-weight: 500;
-    padding: 6px 8px;
-    border-radius: 7.5px;
-    cursor: pointer;
+    font-family: var(--font-sans); font-size: 11.5px; font-weight: 500;
+    padding: 5.5px 7px; border-radius: 7.5px; cursor: pointer;
     transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
   }
   .seg-btn.active {
-    background: var(--seg-thumb);
-    color: var(--label-primary);
-    font-weight: 600;
-    box-shadow: var(--shadow-thumb);
+    background: var(--seg-thumb); color: var(--label-primary);
+    font-weight: 600; box-shadow: var(--shadow-thumb);
   }
 
-  .control-row {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .control-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--label-primary);
-  }
-  .control-val {
-    font-family: var(--font-mono);
-    font-size: 11.5px;
-    color: var(--accent);
-    font-weight: 600;
-  }
+  .control-row { display: flex; flex-direction: column; gap: 5px; }
+  .control-head { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 550; }
+  .control-val { font-family: var(--font-mono); font-size: 11px; color: var(--accent); font-weight: 600; }
 
   select.apple-select {
-    width: 100%;
-    appearance: none;
-    padding: 8px 11px;
-    border-radius: 10px;
-    border: 0.5px solid var(--glass-border);
-    background: var(--glass-elevated);
-    color: var(--label-primary);
-    font-family: var(--font-sans);
-    font-size: 12.5px;
-    font-weight: 500;
-    cursor: pointer;
-    outline: none;
+    width: 100%; appearance: none; padding: 7.5px 10px;
+    border-radius: 10px; border: 0.5px solid var(--glass-border);
+    background: var(--glass-elevated); color: var(--label-primary);
+    font-family: var(--font-sans); font-size: 12px; font-weight: 500;
+    cursor: pointer; outline: none;
   }
 
-  input[type="range"].apple-slider {
-    width: 100%;
-    accent-color: var(--accent);
-    cursor: pointer;
-  }
+  input[type="range"].apple-slider { width: 100%; accent-color: var(--accent); cursor: pointer; }
 
   .telemetry-card {
-    border-radius: 14px;
-    padding: 11px 12px;
+    border-radius: 13px; padding: 10px 11px;
     background: var(--surface-subtle);
     border: 0.5px solid var(--glass-border);
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 7px;
   }
-  .tele-item { display: flex; flex-direction: column; gap: 2px; }
-  .tele-k { font-size: 10.5px; color: var(--label-secondary); font-weight: 500; }
-  .tele-v { font-size: 13px; font-weight: 600; font-family: var(--font-mono); color: var(--label-primary); }
+  .tele-item { display: flex; flex-direction: column; gap: 1px; }
+  .tele-k { font-size: 10px; color: var(--label-secondary); font-weight: 500; }
+  .tele-v { font-size: 12.5px; font-weight: 650; font-family: var(--font-mono); }
+
+  .academic-footer {
+    font-size: 10.5px;
+    line-height: 1.4;
+    color: var(--label-tertiary);
+    text-align: center;
+    padding: 8px 10px;
+    border-top: 0.5px solid var(--glass-border);
+    background: var(--surface-subtle);
+  }
 
   /* Center Spatial 3D Viewport */
   .viewport-panel {
@@ -532,384 +350,226 @@
     display: flex;
   }
 
-  #molCanvas {
-    width: 100%;
-    height: 100%;
-    display: block;
-    cursor: grab;
-  }
+  #molCanvas { width: 100%; height: 100%; display: block; cursor: grab; }
   #molCanvas:active { cursor: grabbing; }
 
-  /* Floating Liquid Glass Score Pill (Top-Left) */
+  .empty-state {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: none; z-index: 5;
+  }
+  .empty-state.hidden { display: none; }
+  .empty-card {
+    pointer-events: auto;
+    width: 450px; max-width: calc(100% - 36px);
+    padding: 26px 24px; border-radius: 22px; text-align: center;
+    background: var(--glass-pill);
+    backdrop-filter: blur(32px) saturate(190%);
+    -webkit-backdrop-filter: blur(32px) saturate(190%);
+    border: 1px solid var(--glass-border);
+    box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-window);
+    display: flex; flex-direction: column; align-items: center; gap: 11px;
+  }
+  .empty-icon {
+    width: 50px; height: 50px; border-radius: 15px;
+    background: linear-gradient(145deg, rgba(10,132,255,0.18), rgba(88,86,214,0.22));
+    border: 1px solid rgba(10,132,255,0.28);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--accent); font-size: 24px;
+  }
+  .empty-card h3 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -0.02em; }
+  .empty-card p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--label-secondary); }
+  .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+  .empty-actions .primary-btn { width: auto; padding: 8px 14px; font-size: 12.5px; }
+  .empty-license {
+    margin-top: 4px;
+    font-size: 10.5px;
+    color: var(--amber-text);
+    background: var(--amber-bg);
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-weight: 550;
+  }
+
   .hud-score {
-    position: absolute;
-    top: 14px;
-    left: 14px;
-    padding: 11px 15px;
-    border-radius: 16px;
+    position: absolute; top: 14px; left: 14px;
+    padding: 11px 14px; border-radius: 16px;
     background: var(--glass-pill);
     backdrop-filter: blur(28px) saturate(190%);
     -webkit-backdrop-filter: blur(28px) saturate(190%);
     border: 1px solid var(--glass-border);
     box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-pill);
-    min-width: 218px;
-    pointer-events: auto;
+    min-width: 224px;
   }
-  .hud-hit-name {
-    font-size: 14px;
-    font-weight: 650;
-    letter-spacing: -0.02em;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-  }
-  .hud-rank-tag {
-    font-size: 10.5px;
-    font-weight: 700;
-    padding: 2px 7px;
-    border-radius: 999px;
-    background: var(--accent);
-    color: #fff;
-  }
-  .hud-combo-row {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    margin-top: 6px;
-  }
-  .hud-combo-num {
-    font-size: 28px;
-    font-weight: 700;
-    letter-spacing: -0.03em;
-    line-height: 1;
-  }
-  .hud-combo-lbl {
-    font-size: 11px;
-    color: var(--label-secondary);
-    font-weight: 500;
-  }
+  .hud-hit-name { font-size: 14px; font-weight: 650; letter-spacing: -0.02em; display: flex; align-items: center; gap: 7px; }
+  .hud-rank-tag { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--accent); color: #fff; }
+  .hud-combo-row { display: flex; align-items: baseline; gap: 9px; margin-top: 5px; }
+  .hud-combo-num { font-size: 27px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+  .hud-combo-lbl { font-size: 11px; color: var(--label-secondary); font-weight: 500; }
   .hud-sub-scores {
-    display: flex;
-    gap: 12px;
-    margin-top: 8px;
-    padding-top: 7px;
-    border-top: 0.5px solid var(--glass-border);
-    font-size: 11.5px;
+    display: flex; gap: 11px; margin-top: 7px; padding-top: 6px;
+    border-top: 0.5px solid var(--glass-border); font-size: 11.5px;
   }
   .hud-sub-scores span { color: var(--label-secondary); }
   .hud-sub-scores strong { color: var(--label-primary); font-family: var(--font-mono); }
 
-  /* Floating Pharmacophore Filter Pills (Top-Right) */
   .hud-legend {
-    position: absolute;
-    top: 14px;
-    right: 14px;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 5px;
-    max-width: 270px;
+    position: absolute; top: 14px; right: 14px;
+    display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; max-width: 270px;
   }
   .ph-chip {
-    appearance: none;
-    border: 0.5px solid var(--glass-border);
+    appearance: none; border: 0.5px solid var(--glass-border);
     background: var(--glass-pill);
     backdrop-filter: blur(22px) saturate(180%);
     -webkit-backdrop-filter: blur(22px) saturate(180%);
     color: var(--label-primary);
-    font-family: var(--font-sans);
-    font-size: 11px;
-    font-weight: 550;
-    padding: 4px 9px;
-    border-radius: 999px;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+    font-family: var(--font-sans); font-size: 10.5px; font-weight: 550;
+    padding: 4px 8.5px; border-radius: 999px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
     box-shadow: inset 0 1px 0 var(--glass-rim), 0 4px 12px rgba(0,0,0,0.08);
     transition: opacity 0.15s ease, transform 0.12s ease;
   }
-  .ph-chip.off { opacity: 0.42; }
+  .ph-chip.off { opacity: 0.40; }
   .ph-chip:hover { transform: translateY(-1px); }
   .ph-dot { width: 8px; height: 8px; border-radius: 50%; }
 
-  /* Bottom Liquid Glass Dock Toolbar */
   .hud-dock {
-    position: absolute;
-    bottom: 14px;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 5px 6px;
-    border-radius: 999px;
-    background: var(--glass-pill);
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 3px; padding: 5px 6px;
+    border-radius: 999px; background: var(--glass-pill);
     backdrop-filter: blur(30px) saturate(190%);
     -webkit-backdrop-filter: blur(30px) saturate(190%);
     border: 1px solid var(--glass-border);
     box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-pill);
   }
   .dock-btn {
-    appearance: none;
-    border: none;
-    background: transparent;
+    appearance: none; border: none; background: transparent;
     color: var(--label-secondary);
-    font-family: var(--font-sans);
-    font-size: 11.5px;
-    font-weight: 550;
-    padding: 6px 11px;
-    border-radius: 999px;
-    cursor: pointer;
-    transition: background 0.15s ease, color 0.15s ease;
-    white-space: nowrap;
+    font-family: var(--font-sans); font-size: 11px; font-weight: 550;
+    padding: 5.5px 9.5px; border-radius: 999px; cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease; white-space: nowrap;
   }
   .dock-btn:hover { background: var(--surface-hover); color: var(--label-primary); }
-  .dock-btn.active {
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-weight: 600;
-  }
-  .dock-sep {
-    width: 1px;
-    height: 16px;
-    background: var(--glass-border);
-    margin: 0 2px;
-  }
+  .dock-btn.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .dock-sep { width: 1px; height: 15px; background: var(--glass-border); margin: 0 2px; }
+  .hud-score.hidden, .hud-legend.hidden, .hud-dock.hidden { display: none; }
 
-  /* Right Inspector & Ranked Hits List */
+  /* Right Ranked Hits & Inspector */
   .panel-header {
-    padding: 13px 15px 10px;
+    padding: 12px 14px 9px;
     border-bottom: 0.5px solid var(--glass-border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    display: flex; flex-direction: column; gap: 8px;
   }
-  .panel-header h2 {
-    margin: 0;
-    font-size: 13.5px;
-    font-weight: 650;
-    letter-spacing: -0.015em;
-  }
+  .panel-header-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .panel-header h2 { margin: 0; font-size: 13.5px; font-weight: 650; letter-spacing: -0.015em; }
   .count-pill {
-    font-size: 11px;
-    font-weight: 600;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: var(--surface-subtle);
-    color: var(--label-secondary);
+    font-size: 10.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+    background: var(--surface-subtle); color: var(--label-secondary);
   }
+  .hits-toolbar { display: flex; gap: 6px; align-items: center; }
+  .hits-search {
+    flex: 1; padding: 5.5px 9px; border-radius: 8px;
+    border: 0.5px solid var(--glass-border);
+    background: var(--surface-subtle); color: var(--label-primary);
+    font-family: var(--font-sans); font-size: 11.5px; outline: none;
+  }
+  .hits-search:focus { border-color: var(--accent); background: var(--glass-elevated); }
 
-  .hits-list {
-    flex: 1;
-    overflow-y: auto;
-    padding: 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
+  .hits-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+  .empty-hits {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 28px 18px; color: var(--label-tertiary); font-size: 12px; gap: 6px;
   }
-  .hits-list::-webkit-scrollbar { width: 6px; }
-  .hits-list::-webkit-scrollbar-thumb {
-    background: rgba(128,128,128,0.25);
-    border-radius: 999px;
-  }
-
   .hit-row {
-    padding: 10px 11px;
-    border-radius: 13px;
-    cursor: pointer;
-    border: 1px solid transparent;
-    transition: background 0.14s ease, border-color 0.14s ease;
+    padding: 9px 10px; border-radius: 12px; cursor: pointer;
+    border: 1px solid transparent; transition: background 0.14s ease, border-color 0.14s ease;
   }
   .hit-row:hover { background: var(--surface-subtle); }
-  .hit-row.selected {
-    background: var(--surface-selected);
-    border-color: rgba(0, 122, 255, 0.30);
-  }
-  .hit-row-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .hit-name-wrap {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    min-width: 0;
-  }
+  .hit-row.selected { background: var(--surface-selected); border-color: rgba(0, 122, 255, 0.30); }
+  .hit-row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .hit-name-wrap { display: flex; align-items: center; gap: 7px; min-width: 0; }
   .hit-rank {
-    width: 20px;
-    height: 20px;
-    border-radius: 6px;
-    background: var(--surface-subtle);
-    color: var(--label-secondary);
-    font-size: 11px;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
+    width: 20px; height: 20px; border-radius: 6px;
+    background: var(--surface-subtle); color: var(--label-secondary);
+    font-size: 10.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
   }
-  .hit-row.selected .hit-rank {
-    background: var(--accent);
-    color: #fff;
-  }
-  .hit-title {
-    font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .hit-combo {
-    font-family: var(--font-mono);
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--label-primary);
-  }
+  .hit-row.selected .hit-rank { background: var(--accent); color: #fff; }
+  .hit-title { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hit-combo { font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; }
+  .combo-bar-track { height: 5.5px; border-radius: 999px; background: var(--surface-subtle); overflow: hidden; display: flex; margin-top: 6px; }
+  .combo-bar-shape { height: 100%; background: linear-gradient(90deg, #007aff, #5ac8fa); }
+  .combo-bar-color { height: 100%; background: linear-gradient(90deg, #34c759, #30d158); }
+  .hit-row-meta { display: flex; justify-content: space-between; margin-top: 4px; font-size: 10.5px; color: var(--label-secondary); }
 
-  /* Stacked Shape + Color Capsule Progress Bar */
-  .combo-bar-track {
-    height: 6px;
-    border-radius: 999px;
-    background: var(--surface-subtle);
-    overflow: hidden;
-    display: flex;
-    margin-top: 7px;
-  }
-  .combo-bar-shape {
-    height: 100%;
-    background: linear-gradient(90deg, #007aff, #5ac8fa);
-  }
-  .combo-bar-color {
-    height: 100%;
-    background: linear-gradient(90deg, #34c759, #30d158);
-  }
-  .hit-row-meta {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 5px;
-    font-size: 11px;
-    color: var(--label-secondary);
-  }
-
-  /* Selected Hit Inspector Drawer at Bottom of Right Column */
   .inspector {
     border-top: 0.5px solid var(--glass-border);
-    padding: 12px 14px 14px;
+    padding: 11px 13px 13px;
     background: var(--surface-subtle);
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+    display: flex; flex-direction: column; gap: 9px;
   }
-  .metric-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 7px;
-  }
+  .metric-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
   .metric-box {
-    border-radius: 11px;
-    padding: 8px 10px;
-    background: var(--glass-elevated);
-    border: 0.5px solid var(--glass-border);
+    border-radius: 10px; padding: 7px 9px;
+    background: var(--glass-elevated); border: 0.5px solid var(--glass-border);
   }
-  .metric-k { font-size: 10.5px; color: var(--label-secondary); font-weight: 500; }
-  .metric-v {
-    font-size: 14px;
-    font-weight: 700;
-    font-family: var(--font-mono);
-    margin-top: 2px;
-  }
-  .feature-counts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-  }
+  .metric-k { font-size: 10px; color: var(--label-secondary); font-weight: 500; }
+  .metric-v { font-size: 13.5px; font-weight: 700; font-family: var(--font-mono); margin-top: 1px; }
+  .feature-counts { display: flex; flex-wrap: wrap; gap: 4.5px; }
   .fc-tag {
-    font-size: 10.5px;
-    font-weight: 600;
-    padding: 3px 8px;
-    border-radius: 999px;
-    background: var(--glass-elevated);
-    border: 0.5px solid var(--glass-border);
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+    font-size: 10px; font-weight: 600; padding: 2.5px 7.5px; border-radius: 999px;
+    background: var(--glass-elevated); border: 0.5px solid var(--glass-border);
+    display: inline-flex; align-items: center; gap: 4.5px;
   }
 
-  /* Liquid Glass Benchmark Sheet Modal */
+  /* Modals (Benchmark Sheet & vROCS Feature Weight Editor) */
   .modal-backdrop {
-    position: fixed;
-    inset: 0;
+    position: fixed; inset: 0;
     background: rgba(0, 0, 0, 0.34);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    display: none;
-    align-items: center;
-    justify-content: center;
-    z-index: 100;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    display: none; align-items: center; justify-content: center; z-index: 100;
   }
   .modal-backdrop.open { display: flex; }
-
   .modal-sheet {
-    width: 520px;
-    max-width: calc(100vw - 32px);
-    border-radius: 22px;
-    padding: 20px 22px;
+    width: 520px; max-width: calc(100vw - 32px);
+    border-radius: 22px; padding: 20px 22px;
     background: var(--glass-elevated);
     backdrop-filter: blur(40px) saturate(190%);
     -webkit-backdrop-filter: blur(40px) saturate(190%);
     border: 1px solid var(--glass-border);
     box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-window);
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
+    display: flex; flex-direction: column; gap: 14px;
   }
-  .modal-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .modal-head h3 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.02em; }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; }
+  .modal-head h3 { margin: 0; font-size: 16.5px; font-weight: 650; letter-spacing: -0.02em; }
   .bench-bars { display: flex; flex-direction: column; gap: 11px; }
   .bench-row { display: flex; flex-direction: column; gap: 4px; }
   .bench-row-top { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 600; }
-  .bench-track {
-    height: 10px;
-    border-radius: 999px;
-    background: var(--surface-subtle);
-    overflow: hidden;
-  }
-  .bench-fill {
-    height: 100%;
-    border-radius: 999px;
-    background: linear-gradient(90deg, #007aff, #5856d6);
-    transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .bench-sub { font-size: 11.5px; color: var(--label-secondary); }
+  .bench-track { height: 10px; border-radius: 999px; background: var(--surface-subtle); overflow: hidden; }
+  .bench-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #007aff, #5856d6); transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+  .bench-sub { font-size: 11px; color: var(--label-secondary); }
 
+  .weight-grid { display: flex; flex-direction: column; gap: 9px; }
+  .weight-row { display: grid; grid-template-columns: 106px 1fr 44px; align-items: center; gap: 10px; font-size: 12px; font-weight: 550; }
+  .preset-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  /* Floating Center-Bottom Toast (above dock, never overlaps HUD or Inspector) */
   .toast {
-    position: fixed;
-    bottom: 24px;
-    right: 24px;
-    padding: 10px 15px;
-    border-radius: 12px;
+    position: fixed; bottom: 72px; left: 50%;
+    transform: translate(-50%, 8px);
+    padding: 8px 15px; border-radius: 999px;
     background: var(--glass-elevated);
+    backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
     border: 1px solid var(--glass-border);
     box-shadow: var(--shadow-pill);
-    font-size: 12.5px;
-    font-weight: 500;
-    opacity: 0;
-    transform: translateY(8px);
-    transition: opacity 0.2s ease, transform 0.2s ease;
-    pointer-events: none;
-    z-index: 200;
+    font-size: 12px; font-weight: 550;
+    opacity: 0; transition: opacity 0.2s ease, transform 0.2s ease;
+    pointer-events: none; z-index: 200;
   }
-  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-  @media (max-width: 1080px) {
-    .workspace { grid-template-columns: 250px 1fr 290px; }
+  @media (max-width: 1120px) {
+    .workspace { grid-template-columns: 265px 1fr 300px; }
+    .hw-pill { display: none; }
   }
 </style>
 </head>
@@ -927,40 +587,46 @@
         <div class="brand-mark">PR</div>
         <div>
           <div class="brand-title">PandaROCS Studio</div>
-          <div class="brand-sub">3D Gaussian Shape &amp; Pharmacophore Screener</div>
+          <div class="brand-sub">3D Shape &amp; Pharmacophore Screener</div>
         </div>
       </div>
+      <span class="academic-pill" title="Strictly for Academic and Non-Commercial Research Purposes">
+        🎓 Academic &amp; Non-Commercial Only
+      </span>
     </div>
 
     <div class="titlebar-center">
       <div class="hw-pill">
         <span class="hw-dot"></span>
-        <span id="hwSummary">Detecting SIMD hardware…</span>
+        <span id="hwSummary">Detecting SIMD…</span>
       </div>
     </div>
 
     <div class="titlebar-right">
+      <button class="glass-btn" id="btnOpenWeights" title="Customize ROCS Mills-Dean pharmacophore weights">
+        ⚙ Weights
+      </button>
       <button class="glass-btn" id="btnOpenBench" title="Run live workstation SIMD throughput benchmark">
         ⚡ Benchmark
       </button>
-      <div class="segmented" style="width: 118px;">
-        <button class="seg-btn" id="themeLight" data-theme-set="light">Light</button>
-        <button class="seg-btn" id="themeDark" data-theme-set="dark">Dark</button>
+      <div class="segmented" style="width: 112px;">
+        <button class="seg-btn" id="themeLight">Light</button>
+        <button class="seg-btn" id="themeDark">Dark</button>
       </div>
     </div>
   </header>
 
   <!-- Main 3-Column Spatial Workspace -->
   <main class="workspace">
-    <!-- Left Frosted Sidebar: Inputs & Screening Parameters -->
+    <!-- Left Frosted Sidebar -->
     <aside class="panel">
       <div class="panel-scroll">
         <div>
           <div class="section-label">
-            <span>Query Ligand</span>
+            <span>Query Ligand(s)</span>
             <div style="display:flex;gap:5px;">
-              <button class="glass-btn" id="btnClearAll" style="padding:2px 8px;font-size:10.5px;">Clear</button>
-              <button class="glass-btn" id="btnLoadDemo" style="padding:2px 8px;font-size:10.5px;">NSAID Demo</button>
+              <button class="glass-btn" id="btnClearAll" style="padding:2px 8px;font-size:10px;">Clear</button>
+              <button class="glass-btn" id="btnLoadDemo" style="padding:2px 8px;font-size:10px;">NSAID Demo</button>
             </div>
           </div>
           <label class="dropzone" id="dzQuery">
@@ -969,20 +635,66 @@
               <span class="dz-title" id="queryFileName">Upload Query Ligand…</span>
               <span class="dz-badge" id="queryBadge">Empty</span>
             </div>
-            <div class="dz-sub" id="querySub">Drop .sdf, .mol2, or .gz — or click to browse</div>
+            <div class="dz-sub" id="querySub">Drop 1 or multi-query .sdf, .mol2, or .gz</div>
           </label>
         </div>
 
         <div>
-          <div class="section-label"><span>Conformer Library</span></div>
+          <div class="section-label">
+            <span>Conformer Library</span>
+          </div>
+          <div class="segmented" id="segLibSource" style="margin-bottom:7px;">
+            <button class="seg-btn active" data-val="upload">Upload Files</button>
+            <button class="seg-btn" data-val="prodb">Local .prodb</button>
+          </div>
           <label class="dropzone" id="dzLib">
             <input type="file" id="fileLib" accept=".sdf,.mol,.mol2,.gz" multiple />
             <div class="dz-header">
               <span class="dz-title" id="libFileName">Upload Ligand Library…</span>
               <span class="dz-badge" id="libBadge">Empty</span>
             </div>
-            <div class="dz-sub" id="libSub">Drop .sdf, .mol2, or .gz (multiple files supported)</div>
+            <div class="dz-sub" id="libSub">Drop .sdf, .mol2, or .gz (multi-file supported)</div>
           </label>
+          <div class="prodb-box" id="prodbBox">
+            <div class="prodb-row">
+              <input type="text" class="apple-input" id="inpProdbPath" placeholder="/path/to/library.prodb" />
+              <button class="glass-btn" id="btnInspectProdb" style="border-radius:9px;">Load</button>
+            </div>
+            <div class="prodb-meta tabular" id="prodbMeta">
+              Zero-copy mmap screening of multi-million conformer .prodb stores
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-label">
+            <span>Receptor Pocket (Optional)</span>
+            <button class="glass-btn" id="btnClearReceptor" style="padding:1px 7px;font-size:10px;display:none;">Remove</button>
+          </div>
+          <label class="dropzone" id="dzReceptor">
+            <input type="file" id="fileReceptor" accept=".pdb,.cif,.mmcif" />
+            <div class="dz-header">
+              <span class="dz-title" id="recFileName">Add Pocket Exclusion (.pdb/.cif)</span>
+              <span class="dz-badge" id="recBadge">Off</span>
+            </div>
+            <div class="dz-sub" id="recSub">Penalizes steric clashes into protein walls</div>
+          </label>
+          <div class="control-row" id="clashControlRow" style="display:none;margin-top:7px;">
+            <div class="control-head">
+              <span>Clash Penalty Weight</span>
+              <span class="control-val tabular" id="lblClashWeight">0.50</span>
+            </div>
+            <input type="range" class="apple-slider" id="rngClashWeight" min="0" max="2.0" step="0.1" value="0.5" />
+          </div>
+        </div>
+
+        <div class="control-row" id="consensusRow" style="display:none;">
+          <div class="section-label" style="margin-bottom:2px;"><span>Multi-Query Consensus</span></div>
+          <div class="segmented" id="segConsensus">
+            <button class="seg-btn active" data-val="max">Max</button>
+            <button class="seg-btn" data-val="mean">Mean</button>
+            <button class="seg-btn" data-val="rrf">RRF</button>
+          </div>
         </div>
 
         <div class="control-row">
@@ -1018,7 +730,7 @@
             <span class="control-val tabular" id="lblMinScore">0.00</span>
           </div>
           <input type="range" class="apple-slider" id="rngMinScore" min="0" max="1.8" step="0.05" value="0" />
-          <div style="font-size:10.5px;color:var(--label-secondary);">
+          <div style="font-size:10px;color:var(--label-secondary);">
             Activates exact Cauchy-Schwarz zero-FN prefilter
           </div>
         </div>
@@ -1030,45 +742,37 @@
         <div>
           <div class="section-label"><span>Live Telemetry</span></div>
           <div class="telemetry-card">
-            <div class="tele-item">
-              <span class="tele-k">Evaluated</span>
-              <span class="tele-v tabular" id="teleEval">—</span>
-            </div>
-            <div class="tele-item">
-              <span class="tele-k">CS Pruned</span>
-              <span class="tele-v tabular" id="telePruned">—</span>
-            </div>
-            <div class="tele-item">
-              <span class="tele-k">Wall Time</span>
-              <span class="tele-v tabular" id="teleTime">—</span>
-            </div>
-            <div class="tele-item">
-              <span class="tele-k">Throughput</span>
-              <span class="tele-v tabular" id="teleCps">—</span>
-            </div>
+            <div class="tele-item"><span class="tele-k">Evaluated</span><span class="tele-v tabular" id="teleEval">—</span></div>
+            <div class="tele-item"><span class="tele-k">CS Pruned</span><span class="tele-v tabular" id="telePruned">—</span></div>
+            <div class="tele-item"><span class="tele-k">Wall Time</span><span class="tele-v tabular" id="teleTime">—</span></div>
+            <div class="tele-item"><span class="tele-k">Throughput</span><span class="tele-v tabular" id="teleCps">—</span></div>
           </div>
         </div>
       </div>
+      <div class="academic-footer">
+        Strictly for <strong>Academic &amp; Non-Commercial Research</strong>.<br/>Commercial use prohibited without license.
+      </div>
     </aside>
 
-    <!-- Center Interactive 3D Superposition & Pharmacophore Canvas -->
+    <!-- Center Spatial 3D Viewport -->
     <section class="viewport-panel">
       <canvas id="molCanvas"></canvas>
 
-      <!-- Clean Apple Liquid Glass Empty State (shown until user uploads or loads NSAID Demo) -->
+      <!-- Blank-First Empty State -->
       <div class="empty-state" id="emptyState">
         <div class="empty-card">
           <div class="empty-icon">⬡</div>
           <h3>Ready to Screen 3D Ligands</h3>
           <p>
-            Upload your 3D query ligand and conformer library (<code>.sdf</code>, <code>.mol2</code>, or <code>.gz</code>)
-            to run analytical Gaussian shape &amp; pharmacophore alignment, or explore the built-in COX-1/2 NSAID scaffold-hopping demo.
+            Upload your 3D query ligand and conformer library (<code>.sdf</code>, <code>.mol2</code>, <code>.gz</code>)
+            or connect a local <code>.prodb</code> conformer store for multi-million conformer alignment—or explore the built-in COX-1/2 NSAID scaffold-hopping demo.
           </p>
           <div class="empty-actions">
             <button class="primary-btn" id="btnEmptyQuery">↑ Upload Query</button>
             <button class="primary-btn" id="btnEmptyLib" style="background:#5856d6;box-shadow:0 6px 18px rgba(88,86,214,0.32);">↑ Upload Library</button>
             <button class="glass-btn" id="btnEmptyDemo">Load NSAID Demo</button>
           </div>
+          <div class="empty-license">Academic &amp; Non-Commercial Research License Only</div>
         </div>
       </div>
 
@@ -1076,7 +780,7 @@
       <div class="hud-score hidden" id="hudScore">
         <div class="hud-hit-name">
           <span class="hud-rank-tag tabular" id="hudRank">#1</span>
-          <span id="hudHitName">Loading…</span>
+          <span id="hudHitName">—</span>
         </div>
         <div class="hud-combo-row">
           <span class="hud-combo-num tabular" id="hudCombo">—</span>
@@ -1085,32 +789,42 @@
         <div class="hud-sub-scores tabular">
           <div><span>Shape</span> <strong id="hudShape">—</strong></div>
           <div><span>Color</span> <strong id="hudColor">—</strong></div>
+          <div id="hudClashWrap" style="display:none;"><span>Clash</span> <strong id="hudClash" style="color:var(--red);">0.00</strong></div>
         </div>
       </div>
 
-      <!-- Floating Top-Right Interactive Pharmacophore Legend -->
+      <!-- Floating Top-Right Pharmacophore Filter Chips -->
       <div class="hud-legend hidden" id="phLegend"></div>
 
-      <!-- Floating Bottom Liquid Glass Action Dock -->
+      <!-- Floating Bottom Liquid Glass Dock -->
       <div class="hud-dock hidden" id="hudDock">
         <button class="dock-btn active" id="togQuery">Query</button>
-        <button class="dock-btn active" id="togHit">Aligned Hit</button>
-        <button class="dock-btn active" id="togCloud">Gaussian Cloud</button>
-        <button class="dock-btn active" id="togColor">Pharmacophores</button>
+        <button class="dock-btn active" id="togHit">Hit</button>
+        <button class="dock-btn active" id="togCloud">Cloud</button>
+        <button class="dock-btn active" id="togQueryColor" title="Dashed rings for Query pharmacophores">Q-Color</button>
+        <button class="dock-btn active" id="togHitColor" title="Filled spheres for Aligned Hit pharmacophores">H-Color</button>
+        <button class="dock-btn active" id="togPocket" style="display:none;">Pocket</button>
         <div class="dock-sep"></div>
-        <button class="dock-btn active" id="togSpin">Auto-Spin</button>
+        <button class="dock-btn active" id="togSpin">Spin</button>
         <button class="dock-btn" id="btnResetCam">Reset</button>
-        <button class="dock-btn" id="btnDownloadSdf">Export SDF</button>
+        <button class="dock-btn" id="btnDownloadSdf">SDF</button>
+        <button class="dock-btn" id="btnDownloadAllSdf">All SDF</button>
       </div>
     </section>
 
-    <!-- Right Inspector: Ranked Hits & Detailed ROCS Metrics -->
+    <!-- Right Ranked Hits & Inspector -->
     <aside class="panel">
       <div class="panel-header">
-        <h2>Ranked Hits</h2>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <button class="glass-btn" id="btnExportTsv" style="padding:2px 8px;font-size:10.5px;display:none;">TSV</button>
-          <span class="count-pill tabular" id="hitsCount">0 hits</span>
+        <div class="panel-header-top">
+          <h2>Ranked Hits</h2>
+          <div style="display:flex;align-items:center;gap:5px;">
+            <button class="glass-btn" id="btnBestPerMol" style="padding:2px 7px;font-size:10px;" title="Show only best conformer per molecule">Best/Mol</button>
+            <button class="glass-btn" id="btnExportTsv" style="padding:2px 7px;font-size:10px;display:none;">TSV</button>
+            <span class="count-pill tabular" id="hitsCount">0 hits</span>
+          </div>
+        </div>
+        <div class="hits-toolbar">
+          <input type="text" class="hits-search" id="inpFilterHits" placeholder="Filter hits (↑/↓ keys to step)…" />
         </div>
       </div>
 
@@ -1119,7 +833,7 @@
       <div class="inspector">
         <div class="section-label" style="margin-bottom:0;">
           <span>ROCS Score Inspector</span>
-          <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--label-tertiary);" id="inspAtoms">—</span>
+          <span style="font-family:var(--font-mono);font-size:10px;color:var(--label-tertiary);" id="inspAtoms">—</span>
         </div>
         <div class="metric-grid tabular">
           <div class="metric-box">
@@ -1140,12 +854,33 @@
           </div>
         </div>
         <div>
-          <div class="section-label" style="margin-bottom:5px;"><span>Aligned Pharmacophores</span></div>
+          <div class="section-label" style="margin-bottom:4px;"><span>Aligned Pharmacophores</span></div>
           <div class="feature-counts" id="inspFeatures"></div>
         </div>
       </div>
     </aside>
   </main>
+</div>
+
+<!-- vROCS Custom Pharmacophore Feature Weight Editor Sheet -->
+<div class="modal-backdrop" id="weightsModal">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <h3>Pharmacophore Force Field Weights</h3>
+      <button class="glass-btn" id="btnCloseWeights">Done</button>
+    </div>
+    <div style="font-size:12px;color:var(--label-secondary);line-height:1.45;">
+      Tune individual Implicit Mills-Dean feature weights (vROCS-style) to prioritize critical interactions like hinge H-bonds or ionic salt bridges.
+    </div>
+    <div class="preset-row">
+      <button class="glass-btn" data-preset="balanced">Balanced Mills-Dean</button>
+      <button class="glass-btn" data-preset="hbond">H-Bond Focus</button>
+      <button class="glass-btn" data-preset="ionic">Electrostatic</button>
+      <button class="glass-btn" data-preset="hydrophobic">Hydrophobic / Ring</button>
+    </div>
+    <div class="weight-grid" id="weightSliders"></div>
+    <button class="primary-btn" id="btnApplyWeights">Apply Weights &amp; Re-Screen</button>
+  </div>
 </div>
 
 <!-- Liquid Glass Workstation Benchmark Sheet -->
@@ -1155,32 +890,23 @@
       <h3>Workstation SIMD Benchmark</h3>
       <button class="glass-btn" id="btnCloseBench">Done</button>
     </div>
-    <div style="font-size:12.5px;color:var(--label-secondary);line-height:1.45;">
+    <div style="font-size:12px;color:var(--label-secondary);line-height:1.45;">
       Runs live analytical Gaussian overlap + 7D quaternion BFGS across all CPU threads on
       <strong>50,000</strong> drug-like 22-heavy-atom conformers (no prefiltering).
     </div>
-    <div class="bench-bars" id="benchBars">
+    <div class="bench-bars">
       <div class="bench-row">
-        <div class="bench-row-top">
-          <span>Shape-Only BFGS (4 starts)</span>
-          <span class="tabular" id="bShapeVal">Ready</span>
-        </div>
+        <div class="bench-row-top"><span>Shape-Only BFGS (4 starts)</span><span class="tabular" id="bShapeVal">Ready</span></div>
         <div class="bench-track"><div class="bench-fill" id="bShapeBar" style="width:0%;"></div></div>
         <div class="bench-sub tabular" id="bShapeSub">Click Run Benchmark to measure on this CPU</div>
       </div>
       <div class="bench-row">
-        <div class="bench-row-top">
-          <span>Joint Shape + Color Combo BFGS (4 starts)</span>
-          <span class="tabular" id="bComboVal">Ready</span>
-        </div>
+        <div class="bench-row-top"><span>Joint Shape + Color Combo BFGS (4 starts)</span><span class="tabular" id="bComboVal">Ready</span></div>
         <div class="bench-track"><div class="bench-fill" id="bComboBar" style="width:0%;background:linear-gradient(90deg,#34c759,#00b894);"></div></div>
         <div class="bench-sub tabular" id="bComboSub">—</div>
       </div>
       <div class="bench-row">
-        <div class="bench-row-top">
-          <span>Fast-Screen Combo BFGS (4 coarse + top-1)</span>
-          <span class="tabular" id="bFastVal">Ready</span>
-        </div>
+        <div class="bench-row-top"><span>Fast-Screen Combo BFGS (4 coarse + top-1)</span><span class="tabular" id="bFastVal">Ready</span></div>
         <div class="bench-track"><div class="bench-fill" id="bFastBar" style="width:0%;background:linear-gradient(90deg,#ff9500,#ff3b30);"></div></div>
         <div class="bench-sub tabular" id="bFastSub">—</div>
       </div>
@@ -1193,7 +919,7 @@
 
 <script>
 (() => {
-  // Pharmacophore Color Palette (Apple HIG vibrant semantic hues)
+  const COLOR_KEYS = ["Donor", "Acceptor", "Cation", "Anion", "Hydrophobe", "Ring"];
   const COLOR_STYLES = {
     Donor:      { hex: "#007aff", rgba: [0, 122, 255] },
     Acceptor:   { hex: "#ff3b30", rgba: [255, 59, 48] },
@@ -1202,51 +928,63 @@
     Hydrophobe: { hex: "#d4a100", rgba: [224, 178, 12] },
     Ring:       { hex: "#34c759", rgba: [52, 199, 89] },
   };
-
-  // CPK Atom Colors
-  const ATOM_COLORS = {
-    6:  { light: "#3a3a40", dark: "#c8cdd6", r: 0.34 }, // C
-    7:  { light: "#0a66ff", dark: "#4da3ff", r: 0.36 }, // N
-    8:  { light: "#e53935", dark: "#ff5c57", r: 0.36 }, // O
-    9:  { light: "#16a34a", dark: "#4ade80", r: 0.33 }, // F
-    15: { light: "#ea580c", dark: "#fb923c", r: 0.40 }, // P
-    16: { light: "#ca8a04", dark: "#facc15", r: 0.40 }, // S
-    17: { light: "#15803d", dark: "#22c55e", r: 0.38 }, // Cl
-    35: { light: "#9a3412", dark: "#ea580c", r: 0.42 }, // Br
-    53: { light: "#6b21a8", dark: "#a855f7", r: 0.44 }, // I
+  const WEIGHT_PRESETS = {
+    balanced:    [1.0, 1.0, 1.2, 1.2, 0.75, 1.0],
+    hbond:       [2.0, 2.0, 1.0, 1.0, 0.4,  0.8],
+    ionic:       [1.0, 1.0, 2.4, 2.4, 0.4,  0.8],
+    hydrophobic: [0.6, 0.6, 0.6, 0.6, 1.8,  1.8],
   };
 
-  // Application State
+  const ATOM_COLORS = {
+    6:  { light: "#3a3a40", dark: "#c8cdd6", r: 0.34 },
+    7:  { light: "#0a66ff", dark: "#4da3ff", r: 0.36 },
+    8:  { light: "#e53935", dark: "#ff5c57", r: 0.36 },
+    9:  { light: "#16a34a", dark: "#4ade80", r: 0.33 },
+    15: { light: "#ea580c", dark: "#fb923c", r: 0.40 },
+    16: { light: "#ca8a04", dark: "#facc15", r: 0.40 },
+    17: { light: "#15803d", dark: "#22c55e", r: 0.38 },
+    35: { light: "#9a3412", dark: "#ea580c", r: 0.42 },
+    53: { light: "#6b21a8", dark: "#a855f7", r: 0.44 },
+  };
+
   const state = {
     theme: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
     defaultQuerySdf: "",
     defaultLibSdf: "",
     queryText: "",
     queryFormat: "sdf",
+    libSource: "upload", // "upload" | "prodb"
     libText: "",
     libFormat: "sdf",
+    prodbPath: "",
+    prodbLoaded: false,
+    receptorText: "",
+    receptorFormat: "pdb",
+    clashWeight: 0.5,
     optMode: "combo",
     starts: 4,
     metric: "tanimoto_combo",
+    consensus: "max",
     minScore: 0.0,
-    queryMol: null,
+    bestPerMol: false,
+    colorWeights: [1.0, 1.0, 1.2, 1.2, 0.75, 1.0],
+    queries3d: [],
+    exclusionSpheres: [],
     hits: [],
+    filteredIndices: [],
     selectedIdx: 0,
+    filterText: "",
     showQuery: true,
     showHit: true,
     showCloud: true,
-    showColor: true,
+    showQueryColor: true,
+    showHitColor: true,
+    showPocket: true,
     autoSpin: true,
     enabledColors: { Donor: true, Acceptor: true, Cation: true, Anion: true, Hydrophobe: true, Ring: true },
-    // 3D Camera (Yaw / Pitch / Zoom)
-    rotY: 0.45,
-    rotX: 0.30,
-    zoom: 1.0,
-    dragging: false,
-    lastX: 0,
-    lastY: 0,
-    center: [0, 0, 0],
-    scaleRadius: 6.0,
+    rotY: 0.45, rotX: 0.30, zoom: 1.0,
+    dragging: false, lastX: 0, lastY: 0,
+    center: [0, 0, 0], scaleRadius: 6.0,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1266,11 +1004,11 @@
     $("themeDark").classList.toggle("active", t === "dark");
   }
 
-  // Build Pharmacophore Legend Filter Chips
   function renderLegend() {
     const container = $("phLegend");
     container.innerHTML = "";
-    for (const [kind, sty] of Object.entries(COLOR_STYLES)) {
+    for (const kind of COLOR_KEYS) {
+      const sty = COLOR_STYLES[kind];
       const btn = document.createElement("button");
       btn.className = "ph-chip" + (state.enabledColors[kind] ? "" : " off");
       btn.innerHTML = `<span class="ph-dot" style="background:${sty.hex};"></span>${kind}`;
@@ -1280,6 +1018,29 @@
       };
       container.appendChild(btn);
     }
+  }
+
+  function renderWeightSliders() {
+    const root = $("weightSliders");
+    root.innerHTML = "";
+    COLOR_KEYS.forEach((kind, i) => {
+      const sty = COLOR_STYLES[kind];
+      const row = document.createElement("div");
+      row.className = "weight-row";
+      row.innerHTML = `
+        <span style="display:flex;align-items:center;gap:6px;">
+          <span class="ph-dot" style="background:${sty.hex};"></span>${kind}
+        </span>
+        <input type="range" class="apple-slider" min="0" max="3.0" step="0.05" value="${state.colorWeights[i].toFixed(2)}" data-widx="${i}" />
+        <span class="control-val tabular" id="wval_${i}">${state.colorWeights[i].toFixed(2)}</span>
+      `;
+      const slider = row.querySelector("input");
+      slider.addEventListener("input", () => {
+        state.colorWeights[i] = Number(slider.value);
+        $(`wval_${i}`).textContent = state.colorWeights[i].toFixed(2);
+      });
+      root.appendChild(row);
+    });
   }
 
   function setupSegmented(containerId, cb) {
@@ -1297,10 +1058,10 @@
     const lower = file.name.toLowerCase();
     const isGz = lower.endsWith(".gz");
     const stem = isGz ? lower.slice(0, -3) : lower;
-    const fmt = stem.endsWith(".mol2") ? "mol2" : "sdf";
+    const fmt = stem.endsWith(".mol2") ? "mol2" : (stem.endsWith(".cif") || stem.endsWith(".mmcif") ? "cif" : (stem.endsWith(".pdb") ? "pdb" : "sdf"));
     if (isGz) {
       if (typeof DecompressionStream === "undefined") {
-        throw new Error("Browser does not support .gz decompression; please upload uncompressed .sdf/.mol2");
+        throw new Error("Browser does not support .gz decompression");
       }
       const stream = file.stream().pipeThrough(new DecompressionStream("gzip"));
       const text = await new Response(stream).text();
@@ -1344,20 +1105,36 @@
     });
   }
 
+  function hasValidLibrary() {
+    if (state.libSource === "prodb") return state.prodbLoaded && Boolean(state.prodbPath.trim());
+    return Boolean(state.libText && state.libText.trim());
+  }
+
   function syncUiState() {
     const hasQuery = Boolean(state.queryText && state.queryText.trim());
-    const hasLib = Boolean(state.libText && state.libText.trim());
-    const hasResults = Boolean(state.queryMol);
+    const hasLib = hasValidLibrary();
+    const hasResults = state.queries3d.length > 0;
+    const hasRec = Boolean(state.receptorText && state.receptorText.trim());
 
     $("dzQuery").classList.toggle("loaded", hasQuery);
-    $("dzLib").classList.toggle("loaded", hasLib);
+    $("dzLib").classList.toggle("loaded", state.libSource === "upload" && hasLib);
+    $("dzReceptor").classList.toggle("loaded", hasRec);
+    $("btnClearReceptor").style.display = hasRec ? "inline-flex" : "none";
+    $("clashControlRow").style.display = hasRec ? "flex" : "none";
+    $("togPocket").style.display = state.exclusionSpheres.length ? "inline-flex" : "none";
+    $("consensusRow").style.display = state.queries3d.length > 1 ? "flex" : "none";
+
+    $("dzLib").style.display = state.libSource === "upload" ? "block" : "none";
+    $("prodbBox").classList.toggle("active", state.libSource === "prodb");
 
     const btn = $("btnRunScreen");
     btn.disabled = !(hasQuery && hasLib);
     if (hasQuery && hasLib) {
       btn.innerHTML = "<span>▶ Screen &amp; Align in Rust</span>";
     } else if (hasQuery) {
-      btn.innerHTML = "<span>Upload Library to Screen</span>";
+      btn.innerHTML = state.libSource === "prodb"
+        ? "<span>Load Local .prodb to Screen</span>"
+        : "<span>Upload Library to Screen</span>";
     } else if (hasLib) {
       btn.innerHTML = "<span>Upload Query to Screen</span>";
     } else {
@@ -1377,7 +1154,7 @@
       <div class="empty-hits">
         <div style="font-size:20px;opacity:0.45;">◎</div>
         <div style="font-weight:600;color:var(--label-secondary);">No screening results yet</div>
-        <div>Upload a 3D query &amp; library or click <strong>NSAID Demo</strong> to begin.</div>
+        <div>Upload a 3D query &amp; library, connect a <code>.prodb</code>, or click <strong>NSAID Demo</strong>.</div>
       </div>
     `;
     $("inspShape").textContent = "—";
@@ -1397,24 +1174,40 @@
     state.queryFormat = "sdf";
     state.libText = "";
     state.libFormat = "sdf";
-    state.queryMol = null;
+    state.prodbPath = "";
+    state.prodbLoaded = false;
+    state.receptorText = "";
+    state.queries3d = [];
+    state.exclusionSpheres = [];
     state.hits = [];
+    state.filteredIndices = [];
     state.selectedIdx = 0;
     state.minScore = 0;
+    state.filterText = "";
     $("rngMinScore").value = "0";
     $("lblMinScore").textContent = "0.00";
+    $("inpFilterHits").value = "";
+    $("inpProdbPath").value = "";
+    $("prodbMeta").textContent = "Zero-copy mmap screening of multi-million conformer .prodb stores";
     $("queryFileName").textContent = "Upload Query Ligand…";
     $("queryBadge").textContent = "Empty";
-    $("querySub").textContent = "Drop .sdf, .mol2, or .gz — or click to browse";
+    $("querySub").textContent = "Drop 1 or multi-query .sdf, .mol2, or .gz";
     $("libFileName").textContent = "Upload Ligand Library…";
     $("libBadge").textContent = "Empty";
-    $("libSub").textContent = "Drop .sdf, .mol2, or .gz (multiple files supported)";
+    $("libSub").textContent = "Drop .sdf, .mol2, or .gz (multi-file supported)";
+    $("recFileName").textContent = "Add Pocket Exclusion (.pdb/.cif)";
+    $("recBadge").textContent = "Off";
+    $("recSub").textContent = "Penalizes steric clashes into protein walls";
     renderEmptyHits();
     syncUiState();
     if (!silent) showToast("Cleared workspace");
   }
 
   function loadNsaidDemo() {
+    state.libSource = "upload";
+    $("segLibSource").querySelectorAll(".seg-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.val === "upload");
+    });
     state.queryText = state.defaultQuerySdf;
     state.queryFormat = "sdf";
     state.libText = state.defaultLibSdf;
@@ -1433,15 +1226,18 @@
     runScreen();
   }
 
+  function activeQueryMol() {
+    const hit = state.hits[state.selectedIdx];
+    const qi = hit ? (hit.best_query_index || 0) : 0;
+    return state.queries3d[qi] || state.queries3d[0] || null;
+  }
+
   function computeCameraBounds() {
     const pts = [];
-    if (state.queryMol) {
-      for (const a of state.queryMol.atoms) if (a.z > 1) pts.push([a.x, a.y, a.z_coord]);
-    }
+    const qm = activeQueryMol();
+    if (qm) for (const a of qm.atoms) if (a.z > 1) pts.push([a.x, a.y, a.z_coord]);
     const hit = state.hits[state.selectedIdx];
-    if (hit) {
-      for (const a of hit.mol3d.atoms) if (a.z > 1) pts.push([a.x, a.y, a.z_coord]);
-    }
+    if (hit) for (const a of hit.mol3d.atoms) if (a.z > 1) pts.push([a.x, a.y, a.z_coord]);
     if (!pts.length) return;
     let cx = 0, cy = 0, cz = 0;
     for (const p of pts) { cx += p[0]; cy += p[1]; cz += p[2]; }
@@ -1452,14 +1248,14 @@
       if (r > maxR) maxR = r;
     }
     state.center = [cx, cy, cz];
-    state.scaleRadius = maxR + 1.4;
+    state.scaleRadius = maxR + 1.45;
   }
 
   function selectHit(idx) {
     state.selectedIdx = idx;
     const hit = state.hits[idx];
-    document.querySelectorAll(".hit-row").forEach((el, i) => {
-      el.classList.toggle("selected", i === idx);
+    document.querySelectorAll(".hit-row").forEach((el) => {
+      el.classList.toggle("selected", Number(el.dataset.idx) === idx);
     });
     if (!hit) {
       $("hudRank").textContent = "—";
@@ -1467,6 +1263,7 @@
       $("hudCombo").textContent = "—";
       $("hudShape").textContent = "—";
       $("hudColor").textContent = "—";
+      $("hudClashWrap").style.display = "none";
       return;
     }
     $("hudRank").textContent = `#${hit.rank}`;
@@ -1474,6 +1271,12 @@
     $("hudCombo").textContent = hit.scores.tanimoto_combo.toFixed(4);
     $("hudShape").textContent = hit.scores.shape_tanimoto.toFixed(3);
     $("hudColor").textContent = hit.scores.color_tanimoto.toFixed(3);
+    if (state.exclusionSpheres.length > 0) {
+      $("hudClashWrap").style.display = "block";
+      $("hudClash").textContent = hit.scores.clash_score.toFixed(3);
+    } else {
+      $("hudClashWrap").style.display = "none";
+    }
 
     $("inspShape").textContent = hit.scores.shape_tanimoto.toFixed(4);
     $("inspColor").textContent = hit.scores.color_tanimoto.toFixed(4);
@@ -1481,7 +1284,6 @@
     $("inspFitTv").textContent = hit.scores.fit_tversky_combo.toFixed(4);
     $("inspAtoms").textContent = `${hit.mol3d.heavy_atoms} heavy atoms`;
 
-    // Tally pharmacophore feature types
     const counts = {};
     for (const c of hit.mol3d.colors) counts[c.kind] = (counts[c.kind] || 0) + 1;
     const fc = $("inspFeatures");
@@ -1499,12 +1301,32 @@
   function renderHitsList() {
     const list = $("hitsList");
     list.innerHTML = "";
-    $("hitsCount").textContent = `${state.hits.length} hit${state.hits.length === 1 ? "" : "s"}`;
+    const q = state.filterText.trim().toLowerCase();
+    state.filteredIndices = [];
     state.hits.forEach((h, idx) => {
+      if (!q || h.name.toLowerCase().includes(q) || h.mol_name.toLowerCase().includes(q)) {
+        state.filteredIndices.push(idx);
+      }
+    });
+
+    $("hitsCount").textContent = q
+      ? `${state.filteredIndices.length}/${state.hits.length}`
+      : `${state.hits.length} hit${state.hits.length === 1 ? "" : "s"}`;
+
+    if (!state.filteredIndices.length) {
+      list.innerHTML = `<div class="empty-hits"><div>No matching hits</div></div>`;
+      if (!state.hits.length) selectHit(0);
+      return;
+    }
+
+    for (const idx of state.filteredIndices) {
+      const h = state.hits[idx];
       const row = document.createElement("div");
       row.className = "hit-row" + (idx === state.selectedIdx ? " selected" : "");
+      row.dataset.idx = String(idx);
       const shapePct = Math.min(50, (h.scores.shape_tanimoto / 2) * 100);
       const colorPct = Math.min(50, (h.scores.color_tanimoto / 2) * 100);
+      const clashTag = state.exclusionSpheres.length > 0 ? ` • Clash ${h.scores.clash_score.toFixed(2)}` : "";
       row.innerHTML = `
         <div class="hit-row-top">
           <div class="hit-name-wrap">
@@ -1519,17 +1341,22 @@
         </div>
         <div class="hit-row-meta tabular">
           <span>Shape ${h.scores.shape_tanimoto.toFixed(3)}</span>
-          <span>Color ${h.scores.color_tanimoto.toFixed(3)}</span>
+          <span>Color ${h.scores.color_tanimoto.toFixed(3)}${clashTag}</span>
         </div>
       `;
       row.onclick = () => selectHit(idx);
       list.appendChild(row);
-    });
-    selectHit(state.hits.length ? Math.min(state.selectedIdx, state.hits.length - 1) : 0);
+    }
+
+    if (!state.filteredIndices.includes(state.selectedIdx)) {
+      selectHit(state.filteredIndices[0]);
+    } else {
+      selectHit(state.selectedIdx);
+    }
   }
 
   async function runScreen() {
-    if (!state.queryText.trim() || !state.libText.trim()) {
+    if (!state.queryText.trim() || !hasValidLibrary()) {
       syncUiState();
       return;
     }
@@ -1537,32 +1364,53 @@
     btn.disabled = true;
     btn.innerHTML = "<span>Screening in Rust…</span>";
     try {
+      const payload = {
+        query_text: state.queryText,
+        query_format: state.queryFormat,
+        library_text: state.libSource === "upload" ? state.libText : "",
+        library_format: state.libFormat,
+        prodb_path: state.libSource === "prodb" ? state.prodbPath.trim() : null,
+        receptor_text: state.receptorText || null,
+        receptor_format: state.receptorFormat || null,
+        clash_weight: state.clashWeight,
+        opt_mode: state.optMode,
+        starts: state.starts,
+        metric: state.metric,
+        consensus: state.consensus,
+        min_score: state.minScore,
+        best_per_mol: state.bestPerMol,
+        color_weights: state.colorWeights,
+        top_k: 100,
+      };
       const res = await fetch("/api/screen", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          query_text: state.queryText,
-          query_format: state.queryFormat,
-          library_text: state.libText,
-          library_format: state.libFormat,
-          opt_mode: state.optMode,
-          starts: state.starts,
-          metric: state.metric,
-          min_score: state.minScore,
-          top_k: 100,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Screening failed");
-      state.queryMol = data.query;
-      state.hits = data.hits;
+
+      state.queries3d = data.queries || [];
+      state.exclusionSpheres = data.exclusion_spheres || [];
+      state.hits = data.hits || [];
       state.selectedIdx = 0;
 
-      $("teleEval").textContent = `${data.evaluated}/${data.total_conformers}`;
-      $("telePruned").textContent = `${data.pruned}`;
-      $("teleTime").textContent = `${data.elapsed_ms.toFixed(2)} ms`;
+      if (state.queries3d.length > 1) {
+        $("queryBadge").textContent = `${state.queries3d.length} queries`;
+      }
+      if (state.libSource === "upload") {
+        $("libBadge").textContent = `${data.total_conformers} confs`;
+      }
+      if (state.exclusionSpheres.length) {
+        $("recBadge").textContent = `${state.exclusionSpheres.length} spheres`;
+      }
+
+      $("teleEval").textContent = `${data.evaluated.toLocaleString()}/${data.total_conformers.toLocaleString()}`;
+      $("telePruned").textContent = `${data.pruned.toLocaleString()}`;
+      $("teleTime").textContent = data.elapsed_ms >= 1000
+        ? `${(data.elapsed_ms / 1000).toFixed(2)} s`
+        : `${data.elapsed_ms.toFixed(2)} ms`;
       $("teleCps").textContent = `${Math.round(data.conformers_per_sec).toLocaleString()}/s`;
-      $("libBadge").textContent = `${data.total_conformers} confs`;
 
       renderHitsList();
       syncUiState();
@@ -1573,7 +1421,7 @@
     }
   }
 
-  // High-DPI Spatial 3D Molecular & Pharmacophore Renderer
+  // High-DPI Spatial 3D Molecular, Dual-Pharmacophore & Receptor Exclusion Renderer
   const canvas = $("molCanvas");
   const ctx = canvas.getContext("2d");
 
@@ -1619,103 +1467,84 @@
     const isDark = state.theme === "dark";
     const items = [];
 
+    // Receptor Pocket Exclusion Spheres (soft translucent coral wireframe boundary)
+    if (state.showPocket && state.exclusionSpheres.length) {
+      for (const s of state.exclusionSpheres) {
+        const p = project(s.x, s.y, s.z, w, h);
+        items.push({
+          type: "pocket",
+          depth: p.depth - 0.8,
+          sx: p.sx,
+          sy: p.sy,
+          rad: s.radius * 0.72 * p.scale,
+        });
+      }
+    }
+
     const addMolecule = (mol, isQuery) => {
       if (!mol) return;
       const proj = mol.atoms.map((a) => project(a.x, a.y, a.z_coord, w, h));
 
-      // Soft translucent Gaussian shape volume cloud
       if (state.showCloud) {
         mol.atoms.forEach((a, i) => {
           if (a.z <= 1) return;
           const p = proj[i];
-          items.push({
-            type: "cloud",
-            depth: p.depth - 0.6,
-            sx: p.sx,
-            sy: p.sy,
-            rad: 1.55 * p.scale,
-            isQuery,
-          });
+          items.push({ type: "cloud", depth: p.depth - 0.6, sx: p.sx, sy: p.sy, rad: 1.52 * p.scale, isQuery });
         });
       }
-
-      // Bonds
       for (const b of mol.bonds) {
         const a1 = mol.atoms[b.a], a2 = mol.atoms[b.b];
         if (!a1 || !a2 || a1.z <= 1 || a2.z <= 1) continue;
         const p1 = proj[b.a], p2 = proj[b.b];
-        items.push({
-          type: "bond",
-          depth: (p1.depth + p2.depth) * 0.5 - 0.05,
-          p1,
-          p2,
-          order: b.order,
-          isQuery,
-        });
+        items.push({ type: "bond", depth: (p1.depth + p2.depth) * 0.5 - 0.05, p1, p2, order: b.order, isQuery });
       }
-
-      // Atoms
       mol.atoms.forEach((a, i) => {
         if (a.z <= 1) return;
         const p = proj[i];
-        items.push({
-          type: "atom",
-          depth: p.depth,
-          sx: p.sx,
-          sy: p.sy,
-          z: a.z,
-          scale: p.scale,
-          isQuery,
-        });
+        items.push({ type: "atom", depth: p.depth, sx: p.sx, sy: p.sy, z: a.z, scale: p.scale, isQuery });
       });
 
-      // ROCS Pharmacophore ("Color") Spheres
-      if (state.showColor && !isQuery) {
+      // Dual vROCS Pharmacophores: dashed wireframe rings for Query, glowing glass spheres for Hit!
+      if (isQuery && state.showQueryColor) {
         for (const c of mol.colors) {
           if (!state.enabledColors[c.kind]) continue;
           const p = project(c.x, c.y, c.z, w, h);
-          items.push({
-            type: "color",
-            depth: p.depth + 0.15,
-            sx: p.sx,
-            sy: p.sy,
-            rad: c.radius * 0.88 * p.scale,
-            kind: c.kind,
-          });
+          items.push({ type: "qcolor", depth: p.depth + 0.10, sx: p.sx, sy: p.sy, rad: c.radius * 0.96 * p.scale, kind: c.kind });
         }
       }
-      if (state.showColor && isQuery && !state.showHit) {
+      if (!isQuery && state.showHitColor) {
         for (const c of mol.colors) {
           if (!state.enabledColors[c.kind]) continue;
           const p = project(c.x, c.y, c.z, w, h);
-          items.push({
-            type: "color",
-            depth: p.depth + 0.15,
-            sx: p.sx,
-            sy: p.sy,
-            rad: c.radius * 0.88 * p.scale,
-            kind: c.kind,
-          });
+          items.push({ type: "color", depth: p.depth + 0.16, sx: p.sx, sy: p.sy, rad: c.radius * 0.86 * p.scale, kind: c.kind });
         }
       }
     };
 
-    if (state.showQuery && state.queryMol) addMolecule(state.queryMol, true);
+    const qm = activeQueryMol();
+    if (state.showQuery && qm) addMolecule(qm, true);
     const activeHit = state.hits[state.selectedIdx];
     if (state.showHit && activeHit) addMolecule(activeHit.mol3d, false);
 
-    // Painter's algorithm back-to-front sort
     items.sort((a, b) => a.depth - b.depth);
 
     for (const it of items) {
-      if (it.type === "cloud") {
+      if (it.type === "pocket") {
+        ctx.fillStyle = isDark ? "rgba(255, 69, 58, 0.04)" : "rgba(255, 59, 48, 0.04)";
+        ctx.strokeStyle = isDark ? "rgba(255, 69, 58, 0.20)" : "rgba(255, 59, 48, 0.22)";
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.arc(it.sx, it.sy, it.rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (it.type === "cloud") {
         const g = ctx.createRadialGradient(it.sx, it.sy, 0, it.sx, it.sy, it.rad);
         if (it.isQuery) {
-          g.addColorStop(0, isDark ? "rgba(148, 163, 184, 0.13)" : "rgba(100, 116, 139, 0.10)");
-          g.addColorStop(1, "rgba(100, 116, 139, 0)");
+          g.addColorStop(0, isDark ? "rgba(148,163,184,0.12)" : "rgba(100,116,139,0.09)");
+          g.addColorStop(1, "rgba(100,116,139,0)");
         } else {
-          g.addColorStop(0, isDark ? "rgba(10, 132, 255, 0.14)" : "rgba(0, 122, 255, 0.09)");
-          g.addColorStop(1, "rgba(0, 122, 255, 0)");
+          g.addColorStop(0, isDark ? "rgba(10,132,255,0.14)" : "rgba(0,122,255,0.09)");
+          g.addColorStop(1, "rgba(0,122,255,0)");
         }
         ctx.fillStyle = g;
         ctx.beginPath();
@@ -1726,9 +1555,8 @@
         const lw = Math.max(1.8, (isQuery ? 0.085 : 0.115) * ((p1.scale + p2.scale) * 0.5));
         ctx.lineCap = "round";
         ctx.strokeStyle = isQuery
-          ? (isDark ? "rgba(161, 161, 170, 0.42)" : "rgba(113, 113, 122, 0.38)")
-          : (isDark ? "rgba(235, 240, 248, 0.85)" : "rgba(38, 42, 52, 0.80)");
-
+          ? (isDark ? "rgba(161,161,170,0.42)" : "rgba(113,113,122,0.38)")
+          : (isDark ? "rgba(235,240,248,0.86)" : "rgba(38,42,52,0.80)");
         if (order === 2) {
           const dx = p2.sx - p1.sx, dy = p2.sy - p1.sy;
           const len = Math.hypot(dx, dy) || 1;
@@ -1741,8 +1569,7 @@
         } else {
           ctx.lineWidth = lw;
           ctx.beginPath();
-          ctx.moveTo(p1.sx, p1.sy);
-          ctx.lineTo(p2.sx, p2.sy);
+          ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy);
           ctx.stroke();
         }
       } else if (it.type === "atom") {
@@ -1751,74 +1578,78 @@
         const baseColor = it.isQuery
           ? (isDark ? "rgba(161,161,170,0.48)" : "rgba(120,120,130,0.42)")
           : (isDark ? spec.dark : spec.light);
-
-        const g = ctx.createRadialGradient(
-          it.sx - rad * 0.32, it.sy - rad * 0.34, rad * 0.08,
-          it.sx, it.sy, rad
-        );
+        const g = ctx.createRadialGradient(it.sx - rad * 0.32, it.sy - rad * 0.34, rad * 0.08, it.sx, it.sy, rad);
         g.addColorStop(0, it.isQuery ? "rgba(255,255,255,0.65)" : "#ffffff");
         g.addColorStop(0.32, baseColor);
         g.addColorStop(1, isDark ? "rgba(8,10,16,0.92)" : "rgba(25,28,36,0.85)");
-
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(it.sx, it.sy, rad, 0, Math.PI * 2);
         ctx.fill();
+      } else if (it.type === "qcolor") {
+        const sty = COLOR_STYLES[it.kind] || { rgba: [142, 142, 147] };
+        const [r, g, b] = sty.rgba;
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${isDark ? 0.72 : 0.62})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(it.sx, it.sy, it.rad, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       } else if (it.type === "color") {
         const sty = COLOR_STYLES[it.kind] || { rgba: [142, 142, 147] };
         const [r, g, b] = sty.rgba;
-        const grad = ctx.createRadialGradient(
-          it.sx - it.rad * 0.28, it.sy - it.rad * 0.28, it.rad * 0.05,
-          it.sx, it.sy, it.rad
-        );
-        grad.addColorStop(0, `rgba(255, 255, 255, ${isDark ? 0.48 : 0.60})`);
-        grad.addColorStop(0.45, `rgba(${r}, ${g}, ${b}, ${isDark ? 0.30 : 0.26})`);
-        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0.04)`);
-
+        const grad = ctx.createRadialGradient(it.sx - it.rad * 0.28, it.sy - it.rad * 0.28, it.rad * 0.05, it.sx, it.sy, it.rad);
+        grad.addColorStop(0, `rgba(255,255,255,${isDark ? 0.48 : 0.60})`);
+        grad.addColorStop(0.45, `rgba(${r},${g},${b},${isDark ? 0.30 : 0.26})`);
+        grad.addColorStop(1, `rgba(${r},${g},${b},0.04)`);
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.arc(it.sx, it.sy, it.rad, 0, Math.PI * 2);
         ctx.fill();
-
-        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${isDark ? 0.65 : 0.55})`;
+        ctx.strokeStyle = `rgba(${r},${g},${b},${isDark ? 0.65 : 0.55})`;
         ctx.lineWidth = 1.25;
         ctx.stroke();
       }
     }
 
-    if (state.autoSpin && !state.dragging) {
-      state.rotY += 0.0042;
-    }
+    if (state.autoSpin && !state.dragging) state.rotY += 0.0040;
     requestAnimationFrame(drawScene);
   }
 
-  // Trackball Mouse/Wheel Controls
+  // Trackball + Keyboard Navigation
   canvas.addEventListener("pointerdown", (e) => {
-    state.dragging = true;
-    state.lastX = e.clientX;
-    state.lastY = e.clientY;
+    state.dragging = true; state.lastX = e.clientX; state.lastY = e.clientY;
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener("pointermove", (e) => {
     if (!state.dragging) return;
-    const dx = e.clientX - state.lastX;
-    const dy = e.clientY - state.lastY;
-    state.rotY += dx * 0.008;
-    state.rotX = Math.max(-1.45, Math.min(1.45, state.rotX + dy * 0.008));
-    state.lastX = e.clientX;
-    state.lastY = e.clientY;
+    state.rotY += (e.clientX - state.lastX) * 0.008;
+    state.rotX = Math.max(-1.45, Math.min(1.45, state.rotX + (e.clientY - state.lastY) * 0.008));
+    state.lastX = e.clientX; state.lastY = e.clientY;
   });
   canvas.addEventListener("pointerup", () => { state.dragging = false; });
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
-    const factor = e.deltaY > 0 ? 0.92 : 1.08;
-    state.zoom = Math.max(0.45, Math.min(3.2, state.zoom * factor));
+    state.zoom = Math.max(0.45, Math.min(3.2, state.zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
   }, { passive: false });
-  canvas.addEventListener("dblclick", () => {
-    state.rotY = 0.45; state.rotX = 0.30; state.zoom = 1.0;
+  canvas.addEventListener("dblclick", () => { state.rotY = 0.45; state.rotX = 0.30; state.zoom = 1.0; });
+
+  window.addEventListener("keydown", (e) => {
+    if (document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+    if (!state.filteredIndices.length) return;
+    const pos = state.filteredIndices.indexOf(state.selectedIdx);
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      selectHit(state.filteredIndices[Math.min(state.filteredIndices.length - 1, pos + 1)]);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      selectHit(state.filteredIndices[Math.max(0, pos - 1)]);
+    }
   });
 
-  // Dock Toggles
+  // Dock Toggles & Exports
   const bindToggle = (id, key) => {
     $(id).addEventListener("click", () => {
       state[key] = !state[key];
@@ -1828,29 +1659,70 @@
   bindToggle("togQuery", "showQuery");
   bindToggle("togHit", "showHit");
   bindToggle("togCloud", "showCloud");
-  bindToggle("togColor", "showColor");
+  bindToggle("togQueryColor", "showQueryColor");
+  bindToggle("togHitColor", "showHitColor");
+  bindToggle("togPocket", "showPocket");
   bindToggle("togSpin", "autoSpin");
 
-  $("btnResetCam").addEventListener("click", () => {
-    state.rotY = 0.45; state.rotX = 0.30; state.zoom = 1.0;
-  });
+  $("btnResetCam").addEventListener("click", () => { state.rotY = 0.45; state.rotX = 0.30; state.zoom = 1.0; });
+
+  function triggerDownload(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+  }
 
   $("btnDownloadSdf").addEventListener("click", () => {
     const hit = state.hits[state.selectedIdx];
     if (!hit || !hit.aligned_sdf) return showToast("No aligned pose to export.");
-    const blob = new Blob([hit.aligned_sdf], { type: "chemical/x-mdl-sdfile" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${hit.name}_aligned.sdf`;
-    a.click();
+    triggerDownload(`${hit.name}_aligned.sdf`, hit.aligned_sdf, "chemical/x-mdl-sdfile");
     showToast(`Exported ${hit.name}_aligned.sdf`);
   });
 
-  // Benchmark Sheet Modal
-  $("btnOpenBench").addEventListener("click", () => $("benchModal").classList.add("open"));
-  $("btnCloseBench").addEventListener("click", () => $("benchModal").classList.remove("open"));
-  $("benchModal").addEventListener("click", (e) => {
-    if (e.target === $("benchModal")) $("benchModal").classList.remove("open");
+  $("btnDownloadAllSdf").addEventListener("click", () => {
+    if (!state.hits.length) return showToast("No aligned poses to export.");
+    const all = state.hits.map((h) => h.aligned_sdf).filter(Boolean).join("");
+    triggerDownload("pandarocs_top_hits_aligned.sdf", all, "chemical/x-mdl-sdfile");
+    showToast(`Exported ${state.hits.length} aligned poses`);
+  });
+
+  $("btnExportTsv").addEventListener("click", () => {
+    if (!state.hits.length) return;
+    const header = "Rank\tName\tMolecule\tQuery\tTanimotoCombo\tShapeTanimoto\tColorTanimoto\tRefTverskyCombo\tFitTverskyCombo\tClashScore";
+    const rows = state.hits.map((h) => [
+      h.rank, h.name, h.mol_name, h.query_name,
+      h.scores.tanimoto_combo.toFixed(4), h.scores.shape_tanimoto.toFixed(4),
+      h.scores.color_tanimoto.toFixed(4), h.scores.ref_tversky_combo.toFixed(4),
+      h.scores.fit_tversky_combo.toFixed(4), h.scores.clash_score.toFixed(4),
+    ].join("\t"));
+    triggerDownload("pandarocs_hits.tsv", [header, ...rows].join("\n") + "\n", "text/tab-separated-values");
+    showToast(`Exported ${state.hits.length} hits to pandarocs_hits.tsv`);
+  });
+
+  // Modals: Weights & Benchmark
+  const wireModal = (openId, closeId, modalId) => {
+    $(openId).addEventListener("click", () => $(modalId).classList.add("open"));
+    $(closeId).addEventListener("click", () => $(modalId).classList.remove("open"));
+    $(modalId).addEventListener("click", (e) => { if (e.target === $(modalId)) $(modalId).classList.remove("open"); });
+  };
+  wireModal("btnOpenBench", "btnCloseBench", "benchModal");
+  wireModal("btnOpenWeights", "btnCloseWeights", "weightsModal");
+
+  document.querySelectorAll("[data-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const p = WEIGHT_PRESETS[btn.dataset.preset];
+      if (!p) return;
+      state.colorWeights = [...p];
+      renderWeightSliders();
+    });
+  });
+
+  $("btnApplyWeights").addEventListener("click", () => {
+    $("weightsModal").classList.remove("open");
+    showToast("Updated pharmacophore weights");
+    if (state.queryText && hasValidLibrary()) runScreen();
   });
 
   $("btnRunBench").addEventListener("click", async () => {
@@ -1867,8 +1739,7 @@
       for (const r of runs) {
         $(`b${r.key}Val`).textContent = "Running…";
         const resp = await fetch("/api/bench", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
+          method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify(r.payload),
         });
         const data = await resp.json();
@@ -1888,60 +1759,86 @@
     }
   });
 
-  // Wire Controls & Boot
+  // Local .prodb Inspector & Loader
+  $("btnInspectProdb").addEventListener("click", async () => {
+    const p = $("inpProdbPath").value.trim();
+    if (!p) return showToast("Enter a local .prodb file path");
+    try {
+      const res = await fetch("/api/prodb_info", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: p }),
+      });
+      const st = await res.json();
+      if (!res.ok) throw new Error(st.error || "Failed to open .prodb");
+      state.prodbPath = p;
+      state.prodbLoaded = true;
+      const mb = (st.file_size_bytes / (1024 * 1024)).toFixed(2);
+      $("prodbMeta").textContent = `✓ ${st.num_conformers.toLocaleString()} confs • ${st.num_molecules.toLocaleString()} mols • ${mb} MB (v${st.version})`;
+      syncUiState();
+      showToast(`Connected .prodb (${st.num_conformers.toLocaleString()} conformers)`);
+      if (state.queryText.trim()) runScreen();
+    } catch (e) {
+      state.prodbLoaded = false;
+      $("prodbMeta").textContent = `✕ ${e.message}`;
+      syncUiState();
+      showToast(e.message);
+    }
+  });
+
+  // Wire Sidebar Controls
   $("themeLight").addEventListener("click", () => applyTheme("light"));
   $("themeDark").addEventListener("click", () => applyTheme("dark"));
-  setupSegmented("segOptMode", (v) => { state.optMode = v; if (state.queryText && state.libText) runScreen(); });
-  setupSegmented("segStarts", (v) => { state.starts = Number(v); if (state.queryText && state.libText) runScreen(); });
-  $("selMetric").addEventListener("change", (e) => { state.metric = e.target.value; if (state.queryText && state.libText) runScreen(); });
+  setupSegmented("segLibSource", (v) => { state.libSource = v; syncUiState(); });
+  setupSegmented("segOptMode", (v) => { state.optMode = v; if (state.queryText && hasValidLibrary()) runScreen(); });
+  setupSegmented("segStarts", (v) => { state.starts = Number(v); if (state.queryText && hasValidLibrary()) runScreen(); });
+  setupSegmented("segConsensus", (v) => { state.consensus = v; if (state.queryText && hasValidLibrary()) runScreen(); });
+  $("selMetric").addEventListener("change", (e) => { state.metric = e.target.value; if (state.queryText && hasValidLibrary()) runScreen(); });
   $("rngMinScore").addEventListener("input", (e) => {
     state.minScore = Number(e.target.value);
     $("lblMinScore").textContent = state.minScore.toFixed(2);
   });
-  $("rngMinScore").addEventListener("change", () => { if (state.queryText && state.libText) runScreen(); });
+  $("rngMinScore").addEventListener("change", () => { if (state.queryText && hasValidLibrary()) runScreen(); });
+  $("rngClashWeight").addEventListener("input", (e) => {
+    state.clashWeight = Number(e.target.value);
+    $("lblClashWeight").textContent = state.clashWeight.toFixed(2);
+  });
+  $("rngClashWeight").addEventListener("change", () => { if (state.queryText && hasValidLibrary()) runScreen(); });
   $("btnRunScreen").addEventListener("click", () => runScreen());
+  $("inpFilterHits").addEventListener("input", (e) => { state.filterText = e.target.value; renderHitsList(); });
+  $("btnBestPerMol").addEventListener("click", () => {
+    state.bestPerMol = !state.bestPerMol;
+    $("btnBestPerMol").classList.toggle("active", state.bestPerMol);
+    if (state.queryText && hasValidLibrary()) runScreen();
+  });
 
-  // Empty-state quick upload buttons trigger the hidden file inputs directly
   $("btnEmptyQuery").addEventListener("click", () => $("fileQuery").click());
   $("btnEmptyLib").addEventListener("click", () => $("fileLib").click());
   $("btnEmptyDemo").addEventListener("click", () => loadNsaidDemo());
   $("btnLoadDemo").addEventListener("click", () => loadNsaidDemo());
   $("btnClearAll").addEventListener("click", () => clearWorkspace(false));
 
-  $("btnExportTsv").addEventListener("click", () => {
-    if (!state.hits.length) return;
-    const header = "Rank\tName\tMolecule\tTanimotoCombo\tShapeTanimoto\tColorTanimoto\tRefTverskyCombo\tFitTverskyCombo";
-    const rows = state.hits.map((h) => [
-      h.rank,
-      h.name,
-      h.mol_name,
-      h.scores.tanimoto_combo.toFixed(4),
-      h.scores.shape_tanimoto.toFixed(4),
-      h.scores.color_tanimoto.toFixed(4),
-      h.scores.ref_tversky_combo.toFixed(4),
-      h.scores.fit_tversky_combo.toFixed(4),
-    ].join("\t"));
-    const blob = new Blob([[header, ...rows].join("\n") + "\n"], { type: "text/tab-separated-values" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "pandarocs_hits.tsv";
-    a.click();
-    showToast(`Exported ${state.hits.length} hits to pandarocs_hits.tsv`);
+  $("btnClearReceptor").addEventListener("click", () => {
+    state.receptorText = "";
+    state.exclusionSpheres = [];
+    $("recFileName").textContent = "Add Pocket Exclusion (.pdb/.cif)";
+    $("recBadge").textContent = "Off";
+    $("recSub").textContent = "Penalizes steric clashes into protein walls";
+    syncUiState();
+    showToast("Removed receptor exclusion volume");
+    if (state.queryText && hasValidLibrary()) runScreen();
   });
 
   setupDropzone("dzQuery", "fileQuery", false, (name, fmt, txt) => {
-    state.queryText = txt;
-    state.queryFormat = fmt;
+    state.queryText = txt; state.queryFormat = fmt;
     $("queryFileName").textContent = name;
     $("queryBadge").textContent = fmt.toUpperCase();
     $("querySub").textContent = "Query ready — click or drop to replace";
     syncUiState();
     showToast(`Loaded query: ${name}`);
-    if (state.libText.trim()) runScreen();
+    if (hasValidLibrary()) runScreen();
   });
   setupDropzone("dzLib", "fileLib", true, (name, fmt, txt, count) => {
-    state.libText = txt;
-    state.libFormat = fmt;
+    state.libText = txt; state.libFormat = fmt;
     $("libFileName").textContent = name;
     $("libBadge").textContent = count > 1 ? `${count} files` : fmt.toUpperCase();
     $("libSub").textContent = "Library ready — click or drop to replace";
@@ -1949,14 +1846,22 @@
     showToast(`Loaded library: ${name}`);
     if (state.queryText.trim()) runScreen();
   });
+  setupDropzone("dzReceptor", "fileReceptor", false, (name, fmt, txt) => {
+    state.receptorText = txt; state.receptorFormat = fmt;
+    $("recFileName").textContent = name;
+    $("recBadge").textContent = fmt.toUpperCase();
+    $("recSub").textContent = "Pocket exclusion active during BFGS";
+    syncUiState();
+    showToast(`Loaded receptor pocket: ${name}`);
+    if (state.queryText.trim() && hasValidLibrary()) runScreen();
+  });
 
   async function init() {
     applyTheme(state.theme);
     renderLegend();
+    renderWeightSliders();
     resizeCanvas();
     requestAnimationFrame(drawScene);
-
-    // Start clean/blank so users can upload their own ligands first
     clearWorkspace(true);
 
     const resp = await fetch("/api/status");
@@ -1964,6 +1869,10 @@
     $("hwSummary").textContent = `${status.simd_backend} • ${status.threads} Threads`;
     state.defaultQuerySdf = status.default_query_sdf;
     state.defaultLibSdf = status.default_library_sdf;
+    if (Array.isArray(status.default_color_weights) && status.default_color_weights.length === 6) {
+      state.colorWeights = status.default_color_weights;
+      renderWeightSliders();
+    }
   }
 
   init();

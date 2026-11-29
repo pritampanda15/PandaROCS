@@ -9,14 +9,14 @@ exclude = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.78"
-authors = ["PandaROCS Contributors"]
+authors = ["Pritam Kumar Panda <pritampkp15@gmail.com>"]
 license-file = "LICENSE"
-repository = "https://github.com/pandarocs/pandarocs"
-homepage = "https://github.com/pandarocs/pandarocs"
-description = "High-performance 3D Gaussian shape and pharmacophore ('color') virtual screener in Rust"
+repository = "https://github.com/pritampanda15/PandaROCS"
+homepage = "https://github.com/pritampanda15/PandaROCS"
+description = "High-performance 3D Gaussian shape and pharmacophore ('color') virtual screener in Rust (Academic & Non-Commercial Research Only)"
 keywords = ["cheminformatics", "rocs", "shape-screening", "pharmacophore", "drug-discovery"]
 categories = ["science", "algorithms", "command-line-utilities"]
 

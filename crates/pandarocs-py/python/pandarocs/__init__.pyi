@@ -1,4 +1,4 @@
-from typing import List, Tuple
+from typing import Iterable, List, Optional, Tuple
 
 __version__: str
 
@@ -27,6 +27,7 @@ class AlignResult:
     fit_tversky_combo: float
     shape_overlap: float
     color_overlap: float
+    clash_score: float
     iterations: int
     aligned_molecule: Molecule
 
@@ -34,17 +35,34 @@ class ScreenHit:
     rank: int
     conf_name: str
     mol_name: str
+    query_name: str
     tanimoto_combo: float
     shape_tanimoto: float
     color_tanimoto: float
     ref_tversky_combo: float
     fit_tversky_combo: float
+    clash_score: float
     rank_score: float
+
+class EnrichmentMetrics:
+    total: int
+    actives: int
+    decoys: int
+    roc_auc: float
+    bedroc_20: float
+    bedroc_80_5: float
+    ef_0_5: float
+    ef_1: float
+    ef_5: float
+    ef_10: float
 
 class Database:
     @staticmethod
     def build(
-        input_paths: List[str], output_path: str, uniform_carbon: bool = False
+        input_paths: List[str],
+        output_path: str,
+        uniform_carbon: bool = False,
+        chunk_size: int = 10000,
     ) -> int: ...
     @staticmethod
     def open(path: str) -> "Database": ...
@@ -61,6 +79,20 @@ class Database:
         starts: int = 4,
         min_score: float = 0.0,
         best_per_mol: bool = True,
+        receptor_path: Optional[str] = None,
+        pocket_cutoff: float = 6.0,
+        clash_weight: float = 0.5,
+    ) -> List[ScreenHit]: ...
+    def screen_multi(
+        self,
+        queries: List[Molecule],
+        top_k: int = 100,
+        metric: str = "tanimoto_combo",
+        opt_mode: str = "combo",
+        starts: int = 4,
+        min_score: float = 0.0,
+        best_per_mol: bool = True,
+        consensus: str = "max",
     ) -> List[ScreenHit]: ...
 
 def align(
@@ -69,5 +101,17 @@ def align(
     opt_mode: str = "combo",
     starts: int = 4,
 ) -> AlignResult: ...
+
+def compute_enrichment(scored: List[Tuple[float, bool]]) -> EnrichmentMetrics: ...
+
+def prep_from_smiles(
+    smiles_items: Iterable[Tuple[str, str]],
+    output_prodb: str,
+    num_confs: int = 25,
+    prune_rms: float = 0.5,
+    optimize_mmff: bool = True,
+    seed: int = 42,
+    uniform_carbon: bool = False,
+) -> int: ...
 
 def simd_backend() -> str: ...

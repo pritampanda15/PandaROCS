@@ -1,12 +1,15 @@
 # PandaROCS
 
 **High-Performance 3D Gaussian Shape & Pharmacophore ("Color") Virtual Screener in Rust**  
-*An open-source academic alternative to OpenEye ROCS capable of screening millions of 3D conformers in seconds on a single CPU workstation.*
+*A workstation-scale academic alternative to OpenEye ROCS + vROCS — screening millions of 3D conformers in seconds on a single CPU, complete with Receptor Exclusion Volumes, Multi-Query Consensus, and an Apple HIG / Liquid Glass 3D Web Studio.*
 
-[![CI](https://github.com/pandarocs/pandarocs/actions/workflows/ci.yml/badge.svg)](https://github.com/pandarocs/pandarocs/actions/workflows/ci.yml)
-[![Python Wheels](https://github.com/pandarocs/pandarocs/actions/workflows/python.yml/badge.svg)](https://github.com/pandarocs/pandarocs/actions/workflows/python.yml)
+> **Strictly for Academic & Non-Commercial Research Only.**  
+> Commercial use is strictly prohibited without a separate commercial license agreement. See [LICENSE](LICENSE).
+
+[![CI](https://github.com/pritampanda15/PandaROCS/actions/workflows/ci.yml/badge.svg)](https://github.com/pritampanda15/PandaROCS/actions/workflows/ci.yml)
+[![Python Wheels](https://github.com/pritampanda15/PandaROCS/actions/workflows/python.yml/badge.svg)](https://github.com/pritampanda15/PandaROCS/actions/workflows/python.yml)
 [![Rust 1.78+](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](https://www.rust-lang.org/)
-[![License: Academic](https://img.shields.io/badge/license-Academic%20Research%20Only-blue.svg)](LICENSE)
+[![License: Academic & Non-Commercial Only](https://img.shields.io/badge/license-Academic%20%26%20Non--Commercial%20Only-amber.svg)](LICENSE)
 
 ![PandaROCS Studio — Apple HIG / Liquid Glass 3D Shape & Pharmacophore UI](docs/studio-preview.png)
 
@@ -14,14 +17,17 @@
 
 ## Why PandaROCS?
 
-3D ligand-based shape + pharmacophore ("color") screening is a cornerstone of hit finding, bioisostere replacement, and scaffold hopping—yet commercial suites like OpenEye ROCS carry steep licensing fees, while RDKit's 3D alignment (`O3A` / `rdShapeHelpers`) is orders of magnitude too slow for multi-million conformer libraries.
+3D ligand-based shape + pharmacophore ("color") screening is a cornerstone of hit finding, bioisostere replacement, and scaffold hopping—yet commercial suites like OpenEye ROCS / vROCS carry steep licensing fees, while RDKit's 3D alignment (`O3A` / `rdShapeHelpers`) is orders of magnitude too slow for multi-million conformer libraries.
 
-**PandaROCS** brings workstation-scale 3D virtual screening to academic drug discovery through four synergistic Rust engineering wins:
+**PandaROCS v0.2** delivers the complete ROCS + vROCS workflow for academic drug discovery in a single zero-dependency Rust binary + Python package:
 
-1. **Analytical Grant & Pickup (1996) Gaussian Volume Overlap** + **ROCS Implicit Mills-Dean 6-feature Pharmacophore ("Color") Force Field** (`Donor`, `Acceptor`, `Cation`, `Anion`, `Hydrophobe`, `Ring`) perceived directly from SDF/MOL2 graphs with zero external chemistry dependencies.
-2. **Hardware SIMD Fused Overlap + Gradient Kernels**: Native **ARM64 NEON** (`f32x4` FMA) and **x86_64 AVX2+FMA** (`f32x8`) with fast minimax polynomial `exp` and branchless 8-lane Structure-of-Arrays (SoA) padding.
-3. **Analytical 7D Quaternion BFGS Optimizer**: Exact chain-rule quaternion & translation gradients with a 392-byte L1-resident $7\times 7$ inverse Hessian, multi-start inertial pre-alignment (4-start or 10-start), and **joint Shape + Color (`Combo`) optimization**.
-4. **Zero-Copy Memory-Mapped `.prodb` Binary Conformer Store + `rayon`**: Pre-canonicalized principal-axis frames, precomputed self-overlaps, exact **Cauchy-Schwarz zero-false-negative prefiltering**, and lock-free parallel screening across all CPU cores.
+1. **Analytical Grant & Pickup (1996) Gaussian Volume Overlap** + **ROCS Implicit Mills-Dean 6-Feature Pharmacophore ("Color") Force Field** (`Donor`, `Acceptor`, `Cation`, `Anion`, `Hydrophobe`, `Ring`) perceived directly from SDF/MOL2 graphs, with interactive vROCS-style feature weighting.
+2. **Receptor Pocket Exclusion Volumes (`.pdb` / `.cif`)**: Smooth analytical Gaussian steric clash penalties folded directly into the 7D quaternion BFGS objective, preventing aligned hits from clashing into protein pocket walls.
+3. **Multi-Query Consensus Screening**: Screen multiple reference ligands simultaneously with `Max`, `Mean`, or **Reciprocal Rank Fusion (`RRF`)**.
+4. **Hardware SIMD Fused Overlap + Gradient Kernels**: Native **ARM64 NEON** (`f32x4` FMA) and **x86_64 AVX2+FMA** (`f32x8`) with fast minimax polynomial `exp` and branchless 8-lane Structure-of-Arrays (SoA) padding.
+5. **Streaming Out-of-Core `.prodb` v2 Conformer Store + 3D Pose Reconstruction**: Index 100M+ conformers in constant RAM via disk-backed streaming, screen at >120k–445k conf/s over zero-copy `mmap`, skip provably incompatible conformers via exact **Cauchy-Schwarz zero-false-negative prefiltering**, and reconstruct full 3D aligned poses + covalent bonds directly out of `.prodb`.
+6. **Apple HIG / Liquid Glass 3D Web Studio (`pandarocs ui`)**: Zero-dependency local web studio opening cleanly blank for your own `.sdf`/`.mol2`/`.gz` uploads or direct local `.prodb` screening, dual Query vs. Hit pharmacophore overlays, pocket exclusion rendering, custom weight editor, keyboard hit navigation, TSV/SDF export, and live workstation SIMD benchmarking.
+7. **Built-In Enrichment Evaluation (`pandarocs eval`)**: Exact **ROC-AUC**, **BEDROC($\alpha=20$, $\alpha=80.5$)**, and **EF0.5% / EF1% / EF5% / EF10%** for DUD-E / LIT-PCBA validation.
 
 ---
 
@@ -29,14 +35,14 @@
 
 ```mermaid
 flowchart LR
-    A["SDF (V2000/V3000)<br/>MOL2 / .gz"] -->|pandarocs index| B["Pharmacophore Typing<br/>(Implicit Mills-Dean)"]
+    A["SDF (V2000/V3000)<br/>MOL2 / .gz"] -->|pandarocs index<br/>streaming out-of-core| B["Pharmacophore Typing<br/>(Implicit Mills-Dean)"]
     B --> C["Inertial PCA Frame<br/>+ Self-Overlaps"]
-    C --> D[".prodb Binary Store<br/>(32B-aligned SoA mmap)"]
-    Q["Query 3D Ligand"] --> E["Exact Cauchy-Schwarz<br/>O(1) Prefilter"]
+    C --> D[".prodb v2 Binary Store<br/>(32B-aligned SoA mmap)"]
+    Q["Query Ligand(s)<br/>+ Optional Pocket PDB/CIF"] --> E["Exact Cauchy-Schwarz<br/>O(1) Prefilter"]
     D -->|zero-copy slices| E
-    E -->|rayon parallel| F["SIMD NEON / AVX2<br/>Gaussian Overlap + Grad"]
+    E -->|rayon parallel| F["SIMD NEON / AVX2<br/>Shape + Color + Clash"]
     F <--> G["7D Quaternion BFGS<br/>(4 or 10 Inertial Starts)"]
-    G --> H["Ranked Hits TSV<br/>+ Aligned 3D SDF"]
+    G --> H["Ranked Hits TSV + Aligned 3D SDF<br/>+ PandaROCS Studio UI"]
 ```
 
 ---
@@ -51,7 +57,7 @@ Benchmarked with `pandarocs bench` on a **single 12-core Apple Silicon (ARM64 NE
 | **Joint Shape + Color Combo BFGS** (`--opt-mode combo`) | Full 4 inertial starts | **123,577 conf/s** | **8.1 s** |
 | **Fast-Screen Combo BFGS** (`--optimize-top-starts 1`) | 4 coarse starts + top-1 BFGS | **445,060 conf/s** | **2.2 s** |
 
-Reproduce on your own machine:
+Reproduce on your own workstation:
 ```bash
 cargo build --release
 ./target/release/pandarocs bench -n 100000 --opt-mode combo
@@ -59,7 +65,7 @@ cargo build --release
 
 ### Real Scaffold-Hopping Example (COX-1/2 NSAID Panel)
 
-Querying with **Ibuprofen** against `examples/data/nsaid_panel.sdf` (`pandarocs align -q examples/data/ibuprofen_query.sdf -f examples/data/nsaid_panel.sdf`):
+Querying with **Ibuprofen** against `examples/data/nsaid_panel.sdf`:
 
 | Molecule | Class | `TanimotoCombo` | `ShapeTanimoto` | `ColorTanimoto` | `RefTverskyCombo` |
 | :--- | :--- | :---: | :---: | :---: | :---: |
@@ -74,13 +80,13 @@ Querying with **Ibuprofen** against `examples/data/nsaid_panel.sdf` (`pandarocs 
 
 ## Quick Start
 
-### 1. Build the CLI from Source
+### 1. Build from Source
 
 Requires Rust 1.78+ (`rustup`):
 
 ```bash
-git clone https://github.com/pandarocs/pandarocs.git
-cd pandarocs
+git clone https://github.com/pritampanda15/PandaROCS.git
+cd PandaROCS
 cargo build --release
 ```
 
@@ -88,47 +94,45 @@ The optimized binary is written to `target/release/pandarocs`.
 
 ### 2. Interactive Apple HIG Web Studio (`pandarocs ui`)
 
-Launch the built-in zero-dependency **PandaROCS Studio** directly from the Rust binary (macOS Sequoia / Liquid Glass UI with adaptive Light & Dark mode, interactive 3D molecular + pharmacophore sphere overlay, drag-and-drop `.sdf`/`.mol2` screening, aligned SDF export, and live workstation SIMD benchmarks):
+Launch the built-in zero-dependency **PandaROCS Studio** directly from the Rust binary:
 
 ```bash
 ./target/release/pandarocs ui
 # Opens http://127.0.0.1:7878 automatically (pass --no-open or --port 8080 as needed)
 ```
 
+- Starts cleanly **blank** ready for your `.sdf`, `.mol`, `.mol2`, `.sdf.gz`, `.mol2.gz` uploads, or click **Local .prodb** to screen million-conformer `.prodb` files directly from disk with live 3D hit reconstruction.
+- Click **NSAID Demo** anytime to explore the built-in COX-1/2 scaffold-hopping showcase.
+- Upload an optional `.pdb` or `.cif` binding pocket for steric exclusion volumes, customize pharmacophore weights in **⚙ Weights**, step through hits with `↑` / `↓`, and export **TSV**, **single SDF**, or **All Top-K Aligned SDF**.
+
 ### 3. CLI Usage
 
-**Pairwise 3D alignment + aligned SDF export:**
+**Stream-index millions of conformers in constant RAM (`.sdf`, `.sdf.gz`, `.mol2`, `.mol2.gz` → `.prodb` v2):**
 ```bash
-pandarocs align \
-  -q examples/data/ibuprofen_query.sdf \
-  -f examples/data/nsaid_panel.sdf \
-  -o aligned_hits.sdf
-```
-
-**Index a conformer library (`.sdf`, `.sdf.gz`, `.mol2`, `.mol2.gz`) into a memory-mapped `.prodb` store:**
-```bash
-pandarocs index \
-  -i library_part1.sdf.gz library_part2.sdf.gz \
-  -o library.prodb
-
+pandarocs index -i part1.sdf.gz part2.sdf.gz -o library.prodb --chunk-size 10000
 pandarocs info library.prodb
 ```
 
-**Screen a query against a `.prodb` database across all CPU cores:**
+**Screen with optional multi-query consensus & receptor pocket exclusion volumes:**
 ```bash
 pandarocs screen \
-  -q examples/data/ibuprofen_query.sdf \
+  -q query_ligands.sdf \
   -d library.prodb \
+  --receptor pocket.pdb \
+  --pocket-cutoff 6.0 \
+  --clash-weight 0.5 \
+  --fusion max \
+  --min-score 1.1 \
   -o hits.tsv \
-  --top 500 \
-  --metric tanimoto-combo \
-  --opt-mode combo \
-  --min-score 1.1
+  --aligned-sdf top_hits_aligned.sdf
 ```
 
-> **Tip:** Passing `--min-score` automatically activates PandaROCS's mathematically exact **Cauchy-Schwarz upper-bound prefilter**, pruning incompatible conformer volumes/pharmacophores in $O(1)$ with **zero false negatives**.
+**Evaluate DUD-E / LIT-PCBA enrichment (ROC-AUC, BEDROC, EF1%/5%/10%):**
+```bash
+pandarocs eval --hits hits.tsv --actives actives.txt
+```
 
-### 4. Python API (`pyo3` + `maturin`)
+### 4. Python API (`pyo3` + `maturin`) & SMILES Prep
 
 ```bash
 pip install maturin
@@ -138,49 +142,37 @@ maturin develop --release -m crates/pandarocs-py/Cargo.toml
 ```python
 import pandarocs
 
+# Optional: generate 3D conformers from SMILES (requires RDKit) directly into .prodb
+# pandarocs.prep_from_smiles([("mol1", "CC(C)Cc1ccc(C(C)C(=O)O)cc1")], "lib.prodb", num_confs=25)
+
 query = pandarocs.Molecule.from_file("examples/data/ibuprofen_query.sdf")[0]
-panel = pandarocs.Molecule.from_file("examples/data/nsaid_panel.sdf")
-
-# Pairwise alignment (returns aligned 3D pose + full ROCS metrics)
-res = pandarocs.align(query, panel[1], opt_mode="combo", starts=4)
-print(res)  # AlignResult(tanimoto_combo=1.6323, shape=0.8627, color=0.7697)
-
-# Index and screen millions of conformers via zero-copy mmap (releases Python GIL!)
 pandarocs.Database.build(["examples/data/nsaid_panel.sdf"], "panel.prodb")
 db = pandarocs.Database.open("panel.prodb")
+
+# Releases the Python GIL for full multi-core Rust SIMD screening
 hits = db.screen(query, top_k=50, metric="tanimoto_combo", opt_mode="combo")
 for h in hits[:5]:
     print(h)
-```
-
-### 5. Rust Library Usage
-
-Add `pandarocs-core` to your `Cargo.toml` and call `align_molecules`, `ProdbBuilder`, `ProdbStore`, and `screen_prodb`:
-
-```rust
-use pandarocs_core::{align_molecules, read_molecules_file, AlignConfig};
-
-let query = &read_molecules_file("examples/data/ibuprofen_query.sdf")?[0];
-let fit = &read_molecules_file("examples/data/nsaid_panel.sdf")?[1];
-let (result, aligned_mol) = align_molecules(query, fit, &AlignConfig::default())?;
-println!("TanimotoCombo = {:.4}", result.scores.tanimoto_combo);
 ```
 
 ---
 
 ## Feature Comparison
 
-| Capability | PandaROCS | RDKit (`O3A` / `rdShapeHelpers`) | OpenEye ROCS (CPU) |
+| Capability | PandaROCS v0.2 | RDKit (`O3A` / `rdShapeHelpers`) | OpenEye ROCS + vROCS (CPU) |
 | :--- | :---: | :---: | :---: |
 | Analytical Grant & Pickup Gaussian overlap | Yes | Approximate / grid | Yes |
-| 6-feature Mills-Dean color force field | Yes (built-in + JSON) | Crippen/custom | Yes |
-| Joint Shape + Color BFGS optimization | Yes (7D quaternion) | Shape or Crippen | Yes |
-| Full ROCS Tanimoto & Tversky Combo metrics | Yes | Partial | Yes |
+| 6-feature Mills-Dean color force field + custom weights | Yes (built-in + UI + JSON) | Crippen / custom | Yes |
+| Joint Shape + Color 7D Quaternion BFGS | Yes | Shape or Crippen | Yes |
+| Receptor Pocket Exclusion Volumes (PDB / mmCIF) | Yes (analytical clash grad) | No | Yes |
+| Multi-Query Consensus (`Max`, `Mean`, `RRF`) | Yes | Manual | Yes |
 | Native ARM64 NEON + x86_64 AVX2+FMA SIMD | Yes | No | Yes |
-| Memory-mapped zero-copy conformer database | Yes (`.prodb`) | No | `.oeb` / FastROCS |
-| Exact Cauchy-Schwarz zero-FN prefilter | Yes | No | — |
-| Multi-core workstation throughput | **120k–445k conf/s** | ~0.1k–1k conf/s | ~10k–50k conf/s |
-| Cost for Academic Research | **Free** | Free | Commercial / Academic app |
+| Streaming Out-of-Core `.prodb` v2 + 3D Pose Recovery | Yes | No | `.oeb` / FastROCS |
+| Exact Cauchy-Schwarz Zero-FN Prefilter | Yes | No | — |
+| Interactive 3D Studio UI (Apple HIG / Liquid Glass) | Yes (embedded, 0 deps) | No | vROCS (commercial) |
+| Built-In Enrichment Suite (ROC-AUC / BEDROC / EF) | Yes | Partial | Separate |
+| Multi-core Workstation Throughput | **120k–445k conf/s** | ~0.1k–1k conf/s | ~10k–50k conf/s |
+| Cost for Academic Research | **Free (Academic License)** | Free | Commercial / License App |
 
 ---
 
@@ -189,16 +181,20 @@ println!("TanimotoCombo = {:.4}", result.scores.tanimoto_combo);
 ```text
 PandaROCS/
 ├── crates/
-│   ├── pandarocs-core/   # Analytical Gaussian math, SIMD NEON/AVX2, BFGS, pharmacophores, .prodb, rayon screener
-│   ├── pandarocs-cli/    # `pandarocs` CLI binary (`index`, `screen`, `align`, `info`, `bench`)
-│   └── pandarocs-py/     # PyO3/maturin Python bindings + .pyi type stubs
+│   ├── pandarocs-core/   # Analytical Gaussian math, SIMD NEON/AVX2, BFGS, exclusion volumes,
+│   │                     # pharmacophores, .prodb v2 streaming store, multi-query screener, BEDROC
+│   ├── pandarocs-cli/    # `pandarocs` CLI (`index`, `screen`, `align`, `eval`, `info`, `bench`, `ui`)
+│   │                     # + embedded Apple HIG / Liquid Glass Web Studio
+│   └── pandarocs-py/     # PyO3/maturin Python bindings, .pyi stubs, and RDKit SMILES prep helper
 ├── examples/
 │   ├── data/             # 3D COX-1/2 NSAID scaffold-hopping validation set
-│   └── python_screen.py  # End-to-end Python API example
+│   ├── python_screen.py  # End-to-end Python API example
+│   └── benchmark_enrichment.py # Reproducible DUD-E / LIT-PCBA enrichment benchmark runner
 ├── docs/
-│   └── ARCHITECTURE.md   # Mathematical derivations, SIMD design, and .prodb binary layout
+│   ├── ARCHITECTURE.md   # Mathematical derivations, SIMD design, and .prodb binary layout
+│   └── studio-preview.png
 ├── CITATION.cff          # Machine-readable academic citation
-└── LICENSE               # PandaROCS Academic Research License v1.0 (Non-Commercial Only)
+└── LICENSE               # PandaROCS Academic Research License v1.0 (Strictly Non-Commercial Only)
 ```
 
 ---
@@ -206,7 +202,8 @@ PandaROCS/
 ## Testing & Verification
 
 ```bash
-cargo test --workspace            # SIMD vs f64, finite-difference gradients, RMSD, .prodb, scaffold hopping
+cargo test --workspace            # 11 test suites: SIMD vs f64, finite-diff grads (shape/combo/clash),
+                                  # RMSD, .prodb v2 streaming + 3D recovery, consensus, BEDROC/ROC-AUC
 cargo clippy --workspace --all-targets -- -D warnings
 cargo bench                       # Criterion microbenchmarks
 ```
@@ -215,16 +212,16 @@ cargo bench                       # Criterion microbenchmarks
 
 ## License & Citation
 
-**Academic Research License Only:** PandaROCS is free to use, modify, and distribute for **academic, educational, and non-commercial scientific research** under the [PandaROCS Academic Research License v1.0](LICENSE). Commercial use (including for-profit pharmaceutical/biotech R&D or paid services) requires a separate commercial license agreement.
+**Strictly Academic & Non-Commercial Research License Only:** PandaROCS is free to use, modify, and distribute solely for **academic, educational, and non-commercial scientific research** under the [PandaROCS Academic Research License v1.0](LICENSE). **Commercial use**—including use by for-profit pharmaceutical/biotech companies, CROs, or commercial SaaS—is **strictly prohibited** without a separate written commercial license agreement.
 
-If you use PandaROCS in published work, please cite it using the GitHub **"Cite this repository"** button ([CITATION.cff](CITATION.cff)):
+If you use PandaROCS in academic publications, please cite it via [CITATION.cff](CITATION.cff):
 
 ```bibtex
-@software{pandarocs2026,
+@software{panda2026pandarocs,
   title   = {PandaROCS: High-Performance 3D Gaussian Shape and Pharmacophore Virtual Screener in Rust},
-  author  = {PandaROCS Contributors},
+  author  = {Panda, Pritam Kumar},
   year    = {2026},
-  version = {0.1.0},
-  url     = {https://github.com/pandarocs/pandarocs}
+  version = {0.2.0},
+  url     = {https://github.com/pritampanda15/PandaROCS}
 }
 ```

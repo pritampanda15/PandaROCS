@@ -66,6 +66,7 @@ fn bench_alignment_and_screening(c: &mut Criterion) {
         min_score: 0.0,
         best_per_mol: false,
         use_cauchy_schwarz_prefilter: false,
+        ..ScreenConfig::default()
     };
     sgroup.bench_function("combo_4start_rayon", |b| {
         b.iter(|| black_box(screen_slice(&q_rep, &lib, &scfg)));

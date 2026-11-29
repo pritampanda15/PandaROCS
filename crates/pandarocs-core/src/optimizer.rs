@@ -3,13 +3,17 @@
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
+use crate::exclusion::CanonicalExclusion;
 use crate::gaussian::{ConformerRep, ConformerView, ScoringParams};
 use crate::math::{
     grad_quat_from_force_matrix, quat_normalize_f64, quat_to_mat3_f64, RigidTransform,
     CANONICAL_STARTS_10, CANONICAL_STARTS_4,
 };
 use crate::molecule::Molecule;
-use crate::simd::{color_overlap_and_grad, color_overlap_only, shape_overlap_and_grad_simd};
+use crate::simd::{
+    color_overlap_and_grad, color_overlap_only, exclusion_overlap_and_grad,
+    shape_overlap_and_grad_simd,
+};
 
 /// Which objective the BFGS optimizer maximizes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +74,8 @@ pub struct AlignConfig {
     /// Optional fast-screen filter: evaluate all starts at iter 0, then optimize only the top `k` starts.
     /// `None` optimizes all starts (exact ROCS behavior).
     pub optimize_top_starts: Option<usize>,
+    /// Steric clash penalty weight when a receptor `ExclusionVolume` is supplied (default 0.5).
+    pub clash_weight: f32,
     /// Scoring & Gaussian parameters.
     pub scoring: ScoringParams,
 }
@@ -84,6 +90,7 @@ impl Default for AlignConfig {
             grad_tol: 1e-4,
             rel_tol: 1e-5,
             optimize_top_starts: None,
+            clash_weight: 0.5,
             scoring: ScoringParams::default(),
         }
     }
@@ -103,6 +110,8 @@ pub struct SimilarityScores {
     pub fit_tversky_combo: f32,
     pub shape_overlap: f32,
     pub color_overlap: f32,
+    /// Normalized receptor pocket steric clash score (0.0 when no exclusion volume is active).
+    pub clash_score: f32,
 }
 
 impl SimilarityScores {
@@ -114,6 +123,21 @@ impl SimilarityScores {
         c_ab: f64,
         c_aa: f32,
         c_bb: f32,
+        alpha: f32,
+        beta: f32,
+    ) -> Self {
+        Self::from_overlaps_with_clash(v_ab, v_aa, v_bb, c_ab, c_aa, c_bb, 0.0, alpha, beta)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn from_overlaps_with_clash(
+        v_ab: f64,
+        v_aa: f32,
+        v_bb: f32,
+        c_ab: f64,
+        c_aa: f32,
+        c_bb: f32,
+        clash_score: f32,
         alpha: f32,
         beta: f32,
     ) -> Self {
@@ -139,6 +163,7 @@ impl SimilarityScores {
             fit_tversky_combo: shape_fit_tversky + color_fit_tversky,
             shape_overlap: v_ab,
             color_overlap: c_ab,
+            clash_score: clash_score.max(0.0),
         }
     }
 }
@@ -212,6 +237,20 @@ pub fn eval_objective_and_grad(
     theta: &[f64; 7],
     config: &AlignConfig,
 ) -> (f64, [f64; 7], f64, f64) {
+    let (obj, grad, v_ab, c_ab, _) =
+        eval_objective_and_grad_with_exclusion(ref_conf, fit_conf, theta, config, None);
+    (obj, grad, v_ab, c_ab)
+}
+
+/// Evaluates the scalar maximization objective (including optional receptor exclusion steric clash
+/// penalty) and its exact 7D analytical gradient w.r.t. `theta = [qw, qx, qy, qz, tx, ty, tz]`.
+pub fn eval_objective_and_grad_with_exclusion(
+    ref_conf: &ConformerView<'_>,
+    fit_conf: &ConformerView<'_>,
+    theta: &[f64; 7],
+    config: &AlignConfig,
+    exclusion: Option<&CanonicalExclusion>,
+) -> (f64, [f64; 7], f64, f64, f64) {
     let q = [theta[0], theta[1], theta[2], theta[3]];
     let (q_hat, _) = quat_normalize_f64(q);
     let rot = quat_to_mat3_f64(q_hat);
@@ -222,8 +261,6 @@ pub fn eval_objective_and_grad(
     let v_bb = fit_conf.self_shape_overlap as f64;
     let v_ab = s_og.overlap;
 
-    // ShapeTanimoto = v_ab / (v_aa + v_bb - v_ab)
-    // d(ShapeTanimoto)/d(v_ab) = (v_aa + v_bb) / (v_aa + v_bb - v_ab)^2
     let s_sum = (v_aa + v_bb).max(1e-9);
     let s_den = (s_sum - v_ab).max(1e-9);
     let t_shape = v_ab / s_den;
@@ -266,13 +303,32 @@ pub fn eval_objective_and_grad(
         }
     }
 
+    let mut clash_norm = 0.0f64;
+    if let Some(excl) = exclusion {
+        if !excl.x.is_empty() && config.clash_weight > 0.0 {
+            let e_og = exclusion_overlap_and_grad(excl, fit_conf, &rot, &trans);
+            let inv_n = 1.0 / (fit_conf.num_atoms.max(1) as f64);
+            clash_norm = e_og.overlap * inv_n;
+            let w = (config.clash_weight as f64) * inv_n;
+            obj -= w * e_og.overlap;
+            g_force[0] -= w * e_og.force[0];
+            g_force[1] -= w * e_og.force[1];
+            g_force[2] -= w * e_og.force[2];
+            for (r, row) in g_torque.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate() {
+                    *cell -= w * e_og.torque_mat[r][c];
+                }
+            }
+        }
+    }
+
     let g_quat = grad_quat_from_force_matrix(&g_torque, q);
 
     let grad = [
         g_quat[0], g_quat[1], g_quat[2], g_quat[3], g_force[0], g_force[1], g_force[2],
     ];
 
-    (obj, grad, v_ab, c_ab)
+    (obj, grad, v_ab, c_ab, clash_norm)
 }
 
 /// Runs a single-start 7D dense BFGS optimization maximizing the overlap objective.
@@ -281,13 +337,15 @@ fn bfgs_single_start(
     fit_conf: &ConformerView<'_>,
     start_quat: [f64; 4],
     config: &AlignConfig,
-) -> ([f64; 7], f64, f64, u32) {
+    exclusion: Option<&CanonicalExclusion>,
+) -> ([f64; 7], f64, f64, f64, u32) {
     // We minimize f(theta) = -obj(theta) + radial_penalty * (||q||^2 - 1)^2
     // The tiny radial penalty keeps ||q|| well-conditioned near 1 without biasing rotation.
     const PENALTY: f64 = 1e-3;
 
-    let eval_min = |th: &[f64; 7]| -> (f64, [f64; 7], f64, f64) {
-        let (obj, g_obj, v_ab, c_ab) = eval_objective_and_grad(ref_conf, fit_conf, th, config);
+    let eval_min = |th: &[f64; 7]| -> (f64, [f64; 7], f64, f64, f64) {
+        let (obj, g_obj, v_ab, c_ab, clash) =
+            eval_objective_and_grad_with_exclusion(ref_conf, fit_conf, th, config, exclusion);
         let qn2 = th[0] * th[0] + th[1] * th[1] + th[2] * th[2] + th[3] * th[3];
         let diff = qn2 - 1.0;
         let f = -obj + PENALTY * diff * diff;
@@ -301,7 +359,7 @@ fn bfgs_single_start(
             -g_obj[5],
             -g_obj[6],
         ];
-        (f, g, v_ab, c_ab)
+        (f, g, v_ab, c_ab, clash)
     };
 
     let mut x = [
@@ -313,7 +371,7 @@ fn bfgs_single_start(
         0.0,
         0.0,
     ];
-    let (mut f, mut g, mut best_v, mut best_c) = eval_min(&x);
+    let (mut f, mut g, mut best_v, mut best_c, mut best_clash) = eval_min(&x);
 
     // 7x7 dense inverse Hessian approximation (392 bytes, stays entirely in L1 cache!)
     let mut h = [[0.0f64; 7]; 7];
@@ -363,17 +421,19 @@ fn bfgs_single_start(
         let mut g_new = g;
         let mut v_new = best_v;
         let mut c_new = best_c;
+        let mut clash_new = best_clash;
 
         for _ in 0..10 {
             for i in 0..7 {
                 x_new[i] = x[i] + step * p[i];
             }
-            let (fn_, gn_, vn_, cn_) = eval_min(&x_new);
+            let (fn_, gn_, vn_, cn_, cln_) = eval_min(&x_new);
             if fn_ <= f + 1e-4 * step * dg {
                 f_new = fn_;
                 g_new = gn_;
                 v_new = vn_;
                 c_new = cn_;
+                clash_new = cln_;
                 accepted = true;
                 break;
             }
@@ -400,6 +460,7 @@ fn bfgs_single_start(
         g = g_new;
         best_v = v_new;
         best_c = c_new;
+        best_clash = clash_new;
 
         if improvement < config.rel_tol * (1.0 + f.abs()) && iter >= 4 {
             break;
@@ -434,7 +495,7 @@ fn bfgs_single_start(
     x[2] = q_unit[2];
     x[3] = q_unit[3];
 
-    (x, best_v, best_c, iters)
+    (x, best_v, best_c, best_clash, iters)
 }
 
 #[inline(always)]
@@ -447,6 +508,17 @@ pub fn align_conformers(
     ref_conf: &ConformerView<'_>,
     fit_conf: &ConformerView<'_>,
     config: &AlignConfig,
+    scratch: &mut AlignScratch,
+) -> AlignResult {
+    align_conformers_with_exclusion(ref_conf, fit_conf, config, None, scratch)
+}
+
+/// Aligns two pre-canonicalized conformers with an optional receptor binding-pocket exclusion volume.
+pub fn align_conformers_with_exclusion(
+    ref_conf: &ConformerView<'_>,
+    fit_conf: &ConformerView<'_>,
+    config: &AlignConfig,
+    exclusion: Option<&CanonicalExclusion>,
     scratch: &mut AlignScratch,
 ) -> AlignResult {
     let starts: &[[f64; 4]] = match config.starts {
@@ -466,7 +538,9 @@ pub fn align_conformers(
             scratch.start_scores.clear();
             for (idx, &q) in starts.iter().enumerate() {
                 let th = [q[0], q[1], q[2], q[3], 0.0, 0.0, 0.0];
-                let (obj, _, _, _) = eval_objective_and_grad(ref_conf, fit_conf, &th, config);
+                let (obj, _, _, _, _) = eval_objective_and_grad_with_exclusion(
+                    ref_conf, fit_conf, &th, config, exclusion,
+                );
                 scratch.start_scores.push((idx, obj));
             }
             scratch.start_scores.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -484,7 +558,8 @@ pub fn align_conformers(
 
     for &idx in &order[..num_to_run] {
         let q0 = starts[idx];
-        let (x_opt, v_ab, mut c_ab, iters) = bfgs_single_start(ref_conf, fit_conf, q0, config);
+        let (x_opt, v_ab, mut c_ab, clash, iters) =
+            bfgs_single_start(ref_conf, fit_conf, q0, config, exclusion);
         total_iters += iters;
 
         // If we optimized shape-only, evaluate color overlap at the converged pose
@@ -494,18 +569,20 @@ pub fn align_conformers(
             c_ab = color_overlap_only(ref_conf, fit_conf, &rot, &trans, &config.scoring.color_ff);
         }
 
-        let scores = SimilarityScores::from_overlaps(
+        let scores = SimilarityScores::from_overlaps_with_clash(
             v_ab,
             ref_conf.self_shape_overlap,
             fit_conf.self_shape_overlap,
             c_ab,
             ref_conf.self_color_overlap,
             fit_conf.self_color_overlap,
+            clash as f32,
             config.scoring.tversky_alpha,
             config.scoring.tversky_beta,
         );
 
-        let rank_val = config.rank_metric.extract(&scores);
+        let rank_val =
+            config.rank_metric.extract(&scores) - config.clash_weight * scores.clash_score;
         if rank_val > best_rank {
             best_rank = rank_val;
             best_scores = scores;

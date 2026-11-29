@@ -3,14 +3,16 @@ mod ui;
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 use pandarocs_core::{
-    active_simd_backend, align_molecules, read_molecules_file, screen_prodb, screen_slice,
-    write_sdf_file, AlignConfig, Atom, Bond, BondOrder, ColorForceField, ConformerRep, Molecule,
-    MultiStart, OptMode, ProdbBuilder, ProdbStore, RadiiMode, ScoreMetric, ScoringParams,
-    ScreenConfig,
+    active_simd_backend, align_molecules, compute_enrichment, read_molecules_file,
+    screen_prodb_multi, screen_slice_multi, stream_molecules_file, write_sdf_file, AlignConfig,
+    Atom, Bond, BondOrder, CanonicalExclusion, ColorForceField, ConformerRep, ConsensusMode,
+    ExclusionVolume, Molecule, MultiStart, OptMode, ProdbStore, ProdbStreamBuilder, RadiiMode,
+    ScoreMetric, ScoringParams, ScreenConfig,
 };
 use rayon::prelude::*;
+use std::collections::HashSet;
 use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -18,7 +20,7 @@ use std::time::Instant;
 #[command(
     name = "pandarocs",
     version,
-    about = "PandaROCS — High-Performance 3D Gaussian Shape & Pharmacophore ('Color') Virtual Screener",
+    about = "PandaROCS — Academic 3D Gaussian Shape & Pharmacophore ('Color') Virtual Screener (Non-Commercial Research Only)",
     long_about = None
 )]
 struct Cli {
@@ -85,9 +87,26 @@ impl From<CliRadii> for RadiiMode {
     }
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum CliConsensus {
+    Max,
+    Mean,
+    Rrf,
+}
+
+impl From<CliConsensus> for ConsensusMode {
+    fn from(c: CliConsensus) -> Self {
+        match c {
+            CliConsensus::Max => ConsensusMode::Max,
+            CliConsensus::Mean => ConsensusMode::Mean,
+            CliConsensus::Rrf => ConsensusMode::ReciprocalRank,
+        }
+    }
+}
+
 #[derive(Subcommand)]
 enum Commands {
-    /// Index SDF/MOL2 conformer files into a memory-mapped .prodb binary store.
+    /// Stream-index SDF/MOL2 conformer files into a memory-mapped .prodb v2 binary store (constant RAM).
     Index {
         /// Input SDF/MOL2 files (supports .gz compressed files).
         #[arg(short, long, required = true, num_args = 1..)]
@@ -101,6 +120,10 @@ enum Commands {
         #[arg(long, value_enum, default_value_t = CliRadii::Bondi)]
         radii: CliRadii,
 
+        /// Conformers processed per streaming out-of-core chunk.
+        #[arg(long, default_value_t = 10_000)]
+        chunk_size: usize,
+
         /// Optional custom color force field JSON file.
         #[arg(long)]
         color_ff: Option<PathBuf>,
@@ -108,7 +131,7 @@ enum Commands {
 
     /// Screen one or more query conformers against a .prodb database or SDF/MOL2 library.
     Screen {
-        /// Query molecule file (.sdf, .sdf.gz, .mol2, .mol2.gz).
+        /// Query molecule file (.sdf, .sdf.gz, .mol2, .mol2.gz; multi-query files use consensus fusion).
         #[arg(short, long)]
         query: PathBuf,
 
@@ -116,11 +139,27 @@ enum Commands {
         #[arg(short = 'd', long)]
         database: PathBuf,
 
+        /// Optional receptor binding-pocket file (.pdb or .cif/.mmcif) for steric exclusion volumes.
+        #[arg(long)]
+        receptor: Option<PathBuf>,
+
+        /// Pocket exclusion shell radius around query ligand in Angstroms.
+        #[arg(long, default_value_t = 6.0)]
+        pocket_cutoff: f32,
+
+        /// Steric clash penalty weight inside BFGS optimization when --receptor is supplied.
+        #[arg(long, default_value_t = 0.5)]
+        clash_weight: f32,
+
+        /// Multi-query consensus fusion strategy (max, mean, rrf).
+        #[arg(long, value_enum, default_value_t = CliConsensus::Max)]
+        fusion: CliConsensus,
+
         /// Output TSV hits table (prints to stdout if omitted).
         #[arg(short, long)]
         output: Option<PathBuf>,
 
-        /// Optional aligned 3D poses output (.sdf) when screening an SDF/MOL2 library.
+        /// Optional aligned 3D poses output (.sdf) — works with both SDF/MOL2 and .prodb v2!
         #[arg(long)]
         aligned_sdf: Option<PathBuf>,
 
@@ -184,6 +223,29 @@ enum Commands {
         json: bool,
     },
 
+    /// Evaluate virtual screening enrichment (ROC-AUC, BEDROC, EF1%/5%/10%) on a hits TSV.
+    Eval {
+        /// Screening hits TSV file produced by `pandarocs screen`.
+        #[arg(long)]
+        hits: PathBuf,
+
+        /// File listing active molecule IDs (one per line).
+        #[arg(long)]
+        actives: Option<PathBuf>,
+
+        /// Match active molecules by name prefix (e.g., "CHEMBL" or "ACTIVE_").
+        #[arg(long)]
+        active_prefix: Option<String>,
+
+        /// Score column index (0-based, default 4 = TanimotoCombo).
+        #[arg(long, default_value_t = 4)]
+        score_col: usize,
+
+        /// Output JSON instead of formatted summary.
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+
     /// Display metadata and storage statistics for a .prodb binary conformer store.
     Info {
         /// Path to .prodb file.
@@ -213,7 +275,7 @@ enum Commands {
         optimize_top_starts: Option<usize>,
     },
 
-    /// Launch the interactive Apple HIG / Liquid Glass 3D screening web studio.
+    /// Launch the interactive Apple HIG / Liquid Glass 3D screening web studio (Academic Use Only).
     Ui {
         /// Bind host address.
         #[arg(long, default_value = "127.0.0.1")]
@@ -264,6 +326,7 @@ fn main() -> Result<()> {
             input,
             output,
             radii,
+            chunk_size,
             color_ff,
         } => {
             let t0 = Instant::now();
@@ -274,29 +337,32 @@ fn main() -> Result<()> {
                 ..ScoringParams::default()
             };
 
-            let mut builder = ProdbBuilder::new(params);
+            let mut builder = ProdbStreamBuilder::new(params, &output)?;
             let mut total_added = 0usize;
             let mut total_skipped = 0usize;
 
             for path in &input {
-                let mols = read_molecules_file(path)
-                    .with_context(|| format!("failed to parse {}", path.display()))?;
-                let (added, skipped) = builder.push_molecules_parallel(&mols);
-                total_added += added;
-                total_skipped += skipped;
+                stream_molecules_file(path, chunk_size, |chunk| {
+                    let (added, skipped) = builder.push_molecules_parallel(chunk)?;
+                    total_added += added;
+                    total_skipped += skipped;
+                    Ok(())
+                })
+                .with_context(|| format!("failed streaming {}", path.display()))?;
             }
 
             let stats = builder
-                .write_to_file(&output)
-                .with_context(|| format!("failed writing {}", output.display()))?;
+                .finish(&output)
+                .with_context(|| format!("failed finalizing {}", output.display()))?;
 
             let elapsed = t0.elapsed().as_secs_f64();
             eprintln!(
-                "Indexed {} conformers ({} molecules, {} skipped) -> {} ({:.2} MB) in {:.2}s ({:.0} conf/s)",
+                "Stream-indexed {} conformers ({} molecules, {} skipped) -> {} (v{}, {:.2} MB) in {:.2}s ({:.0} conf/s)",
                 total_added,
                 stats.num_molecules,
                 total_skipped,
                 output.display(),
+                stats.version,
                 stats.file_size_bytes as f64 / (1024.0 * 1024.0),
                 elapsed,
                 total_added as f64 / elapsed.max(1e-6),
@@ -307,6 +373,10 @@ fn main() -> Result<()> {
         Commands::Screen {
             query,
             database,
+            receptor,
+            pocket_cutoff,
+            clash_weight,
+            fusion,
             output,
             aligned_sdf,
             top,
@@ -332,54 +402,131 @@ fn main() -> Result<()> {
                 .to_ascii_lowercase();
 
             let mut scoring = ScoringParams {
-                color_ff: cff,
+                color_ff: cff.clone(),
                 ..ScoringParams::default()
             };
 
-            let align_cfg = AlignConfig {
+            let mut align_cfg = AlignConfig {
                 opt_mode: opt_mode.into(),
                 starts: parse_starts(starts)?,
                 rank_metric: metric.into(),
                 optimize_top_starts,
+                clash_weight: if receptor.is_some() {
+                    clash_weight
+                } else {
+                    0.0
+                },
                 scoring: scoring.clone(),
                 ..AlignConfig::default()
             };
 
-            let screen_cfg = ScreenConfig {
-                align: align_cfg,
+            let mut screen_cfg = ScreenConfig {
+                align: align_cfg.clone(),
                 top_k: top,
                 min_score,
                 best_per_mol: !all_conformers,
                 use_cauchy_schwarz_prefilter: true,
+                consensus: fusion.into(),
             };
 
             eprintln!(
-                "PandaROCS v{} | SIMD: {} | Threads: {}",
+                "PandaROCS v{} | SIMD: {} | Threads: {} | Queries: {} ({:?})",
                 env!("CARGO_PKG_VERSION"),
                 active_simd_backend(),
-                rayon::current_num_threads()
+                rayon::current_num_threads(),
+                queries.len(),
+                screen_cfg.consensus
             );
 
-            let (report, source_mols): (_, Option<Vec<Molecule>>) = if db_ext == "prodb" {
+            let build_exclusions =
+                |q_reps: &[ConformerRep]| -> Result<Option<Vec<Option<CanonicalExclusion>>>> {
+                    if let Some(ref rec_path) = receptor {
+                        let mut excls = Vec::with_capacity(queries.len());
+                        let mut total_spheres = 0usize;
+                        for (qm, qr) in queries.iter().zip(q_reps.iter()) {
+                            let ev =
+                                ExclusionVolume::from_receptor_file(rec_path, qm, pocket_cutoff)
+                                    .with_context(|| {
+                                        format!("failed reading receptor {}", rec_path.display())
+                                    })?;
+                            total_spheres += ev.len();
+                            excls.push(if ev.is_empty() {
+                                None
+                            } else {
+                                Some(ev.to_canonical(&qr.orig_to_canonical))
+                            });
+                        }
+                        eprintln!(
+                        "Loaded receptor exclusion volume: {} pocket spheres (cutoff {:.1} Å, clash weight {:.2})",
+                        total_spheres, pocket_cutoff, clash_weight
+                    );
+                        Ok(Some(excls))
+                    } else {
+                        Ok(None)
+                    }
+                };
+
+            let (report, aligned_export_mols) = if db_ext == "prodb" {
                 let store = ProdbStore::open(&database)
                     .with_context(|| format!("failed opening {}", database.display()))?;
                 let st = store.stats();
                 scoring.radii_mode = st.radii_mode;
                 scoring.gaussian_p = st.gaussian_p;
+                align_cfg.scoring = scoring.clone();
+                screen_cfg.align = align_cfg;
 
-                let q_rep = ConformerRep::from_molecule(&queries[0], &scoring)?;
-                let mut cfg = screen_cfg;
-                cfg.align.scoring = scoring;
-                (screen_prodb(&q_rep, &store, &cfg), None)
+                let q_reps: Vec<ConformerRep> = queries
+                    .iter()
+                    .map(|q| ConformerRep::from_molecule(q, &scoring))
+                    .collect::<pandarocs_core::Result<Vec<_>>>()?;
+                let excls = build_exclusions(&q_reps)?;
+                let report = screen_prodb_multi(&q_reps, excls.as_deref(), &store, &screen_cfg);
+
+                let export = if aligned_sdf.is_some() {
+                    let mut out_mols = Vec::with_capacity(report.hits.len());
+                    for hit in &report.hits {
+                        let mut m = store.reconstruct_aligned_molecule(
+                            hit.conf_index,
+                            &hit.transform,
+                            &cff,
+                        );
+                        attach_hit_tags(&mut m, hit);
+                        out_mols.push(m);
+                    }
+                    Some(out_mols)
+                } else {
+                    None
+                };
+                (report, export)
             } else {
-                let q_rep = ConformerRep::from_molecule(&queries[0], &scoring)?;
+                let q_reps: Vec<ConformerRep> = queries
+                    .iter()
+                    .map(|q| ConformerRep::from_molecule(q, &scoring))
+                    .collect::<pandarocs_core::Result<Vec<_>>>()?;
+                let excls = build_exclusions(&q_reps)?;
                 let lib_mols = read_molecules_file(&database)
                     .with_context(|| format!("failed reading library {}", database.display()))?;
                 let lib_reps: Vec<ConformerRep> = lib_mols
                     .par_iter()
                     .filter_map(|m| ConformerRep::from_molecule(m, &scoring).ok())
                     .collect();
-                (screen_slice(&q_rep, &lib_reps, &screen_cfg), Some(lib_mols))
+                let report = screen_slice_multi(&q_reps, excls.as_deref(), &lib_reps, &screen_cfg);
+
+                let export = if aligned_sdf.is_some() {
+                    let mut out_mols = Vec::with_capacity(report.hits.len());
+                    for hit in &report.hits {
+                        if let Some(m) = lib_mols.get(hit.conf_index) {
+                            let mut tr =
+                                m.transformed(hit.transform.rotation_matrix(), hit.transform.trans);
+                            attach_hit_tags(&mut tr, hit);
+                            out_mols.push(tr);
+                        }
+                    }
+                    Some(out_mols)
+                } else {
+                    None
+                };
+                (report, export)
             };
 
             eprintln!(
@@ -398,12 +545,12 @@ fn main() -> Result<()> {
 
             writeln!(
                 out,
-                "Rank\tName\tMolecule\tQuery\tTanimotoCombo\tShapeTanimoto\tColorTanimoto\tRefTverskyCombo\tFitTverskyCombo"
+                "Rank\tName\tMolecule\tQuery\tTanimotoCombo\tShapeTanimoto\tColorTanimoto\tRefTverskyCombo\tFitTverskyCombo\tClashScore"
             )?;
             for hit in &report.hits {
                 writeln!(
                     out,
-                    "{}\t{}\t{}\t{}\t{:.4}\t{:.4}\t{:.4}\t{:.4}\t{:.4}",
+                    "{}\t{}\t{}\t{}\t{:.4}\t{:.4}\t{:.4}\t{:.4}\t{:.4}\t{:.4}",
                     hit.rank,
                     hit.conf_name,
                     hit.mol_name,
@@ -413,45 +560,18 @@ fn main() -> Result<()> {
                     hit.scores.color_tanimoto,
                     hit.scores.ref_tversky_combo,
                     hit.scores.fit_tversky_combo,
+                    hit.scores.clash_score,
                 )?;
             }
             out.flush()?;
 
-            if let Some(sdf_path) = aligned_sdf {
-                if let Some(mols) = source_mols {
-                    let mut aligned_out = Vec::with_capacity(report.hits.len());
-                    for hit in &report.hits {
-                        if let Some(m) = mols.get(hit.conf_index) {
-                            let mut tr =
-                                m.transformed(hit.transform.rotation_matrix(), hit.transform.trans);
-                            tr.properties
-                                .insert("PandaROCS_Query".into(), hit.query_name.clone());
-                            tr.properties.insert(
-                                "PandaROCS_TanimotoCombo".into(),
-                                format!("{:.4}", hit.scores.tanimoto_combo),
-                            );
-                            tr.properties.insert(
-                                "PandaROCS_ShapeTanimoto".into(),
-                                format!("{:.4}", hit.scores.shape_tanimoto),
-                            );
-                            tr.properties.insert(
-                                "PandaROCS_ColorTanimoto".into(),
-                                format!("{:.4}", hit.scores.color_tanimoto),
-                            );
-                            aligned_out.push(tr);
-                        }
-                    }
-                    write_sdf_file(&sdf_path, &aligned_out)?;
-                    eprintln!(
-                        "Wrote {} aligned 3D poses to {}",
-                        aligned_out.len(),
-                        sdf_path.display()
-                    );
-                } else {
-                    eprintln!(
-                        "Note: --aligned-sdf requires an SDF/MOL2 input library (raw .prodb stores only heavy-atom Gaussians)."
-                    );
-                }
+            if let (Some(sdf_path), Some(aligned_out)) = (aligned_sdf, aligned_export_mols) {
+                write_sdf_file(&sdf_path, &aligned_out)?;
+                eprintln!(
+                    "Wrote {} aligned 3D poses to {}",
+                    aligned_out.len(),
+                    sdf_path.display()
+                );
             }
 
             Ok(())
@@ -529,6 +649,73 @@ fn main() -> Result<()> {
             Ok(())
         }
 
+        Commands::Eval {
+            hits,
+            actives,
+            active_prefix,
+            score_col,
+            json,
+        } => {
+            if actives.is_none() && active_prefix.is_none() {
+                bail!("provide either --actives <file> or --active-prefix <prefix>");
+            }
+            let mut active_set: HashSet<String> = HashSet::new();
+            if let Some(act_path) = actives {
+                let f = File::open(&act_path).with_context(|| {
+                    format!("failed opening actives file {}", act_path.display())
+                })?;
+                for line in BufReader::new(f).lines() {
+                    let s = line?.trim().to_string();
+                    if !s.is_empty() && !s.starts_with('#') {
+                        active_set.insert(s);
+                    }
+                }
+            }
+
+            let f = File::open(&hits)
+                .with_context(|| format!("failed opening hits TSV {}", hits.display()))?;
+            let mut scored = Vec::new();
+            for (idx, line_res) in BufReader::new(f).lines().enumerate() {
+                let line = line_res?;
+                if idx == 0 && line.starts_with("Rank\t") {
+                    continue;
+                }
+                let cols: Vec<&str> = line.split('\t').collect();
+                if cols.len() <= score_col || cols.len() < 3 {
+                    continue;
+                }
+                let conf_name = cols[1].trim();
+                let mol_name = cols[2].trim();
+                if let Ok(score) = cols[score_col].trim().parse::<f32>() {
+                    let is_act = active_set.contains(conf_name)
+                        || active_set.contains(mol_name)
+                        || active_prefix
+                            .as_deref()
+                            .is_some_and(|p| conf_name.starts_with(p) || mol_name.starts_with(p));
+                    scored.push((score, is_act));
+                }
+            }
+
+            let m = compute_enrichment(&scored);
+            if json {
+                println!("{}", serde_json::to_string_pretty(&m)?);
+            } else {
+                println!("PandaROCS Enrichment Evaluation ({})", hits.display());
+                println!(
+                    "  Total compounds : {} ({} actives, {} decoys)",
+                    m.total, m.actives, m.decoys
+                );
+                println!("  ROC-AUC         : {:.4}", m.roc_auc);
+                println!("  BEDROC (a=20.0) : {:.4}", m.bedroc_20);
+                println!("  BEDROC (a=80.5) : {:.4}", m.bedroc_80_5);
+                println!("  EF 0.5%         : {:.2}x", m.ef_0_5);
+                println!("  EF 1%           : {:.2}x", m.ef_1);
+                println!("  EF 5%           : {:.2}x", m.ef_5);
+                println!("  EF 10%          : {:.2}x", m.ef_10);
+            }
+            Ok(())
+        }
+
         Commands::Info { database, json } => {
             let store = ProdbStore::open(&database)?;
             let stats = store.stats();
@@ -569,6 +756,29 @@ fn main() -> Result<()> {
             port,
             no_open,
         } => ui::run_ui_server(&host, port, !no_open),
+    }
+}
+
+fn attach_hit_tags(mol: &mut Molecule, hit: &pandarocs_core::ScreenHit) {
+    mol.properties
+        .insert("PandaROCS_Query".into(), hit.query_name.clone());
+    mol.properties.insert(
+        "PandaROCS_TanimotoCombo".into(),
+        format!("{:.4}", hit.scores.tanimoto_combo),
+    );
+    mol.properties.insert(
+        "PandaROCS_ShapeTanimoto".into(),
+        format!("{:.4}", hit.scores.shape_tanimoto),
+    );
+    mol.properties.insert(
+        "PandaROCS_ColorTanimoto".into(),
+        format!("{:.4}", hit.scores.color_tanimoto),
+    );
+    if hit.scores.clash_score > 0.0 {
+        mol.properties.insert(
+            "PandaROCS_ClashScore".into(),
+            format!("{:.4}", hit.scores.clash_score),
+        );
     }
 }
 
@@ -618,9 +828,10 @@ fn run_builtin_benchmark(
         min_score: 0.0,
         best_per_mol: false,
         use_cauchy_schwarz_prefilter: false,
+        consensus: ConsensusMode::Max,
     };
 
-    let report = screen_slice(&query_rep, &library, &cfg);
+    let report = pandarocs_core::screen_slice(&query_rep, &library, &cfg);
     println!("\nBenchmark Results:");
     println!("  Mode                 : {:?}", opt_mode);
     println!(
@@ -665,7 +876,6 @@ pub(crate) fn synthesize_druglike_molecule(seed: u64, n_atoms: usize) -> Molecul
     let mut atoms = Vec::with_capacity(n);
     let mut bonds = Vec::with_capacity(n);
 
-    // 6-membered aromatic core
     for k in 0..6 {
         let ang = (k as f32) * std::f32::consts::TAU / 6.0;
         let z_jit = next_f32() * 0.05;
@@ -677,7 +887,6 @@ pub(crate) fn synthesize_druglike_molecule(seed: u64, n_atoms: usize) -> Molecul
         });
     }
 
-    // Attach realistic polar & hydrophobic substituents
     let mut cur = [1.4f32, 0.0, 0.0];
     for idx in 6..n {
         let step_dir = [next_f32(), next_f32(), next_f32() * 0.5];
@@ -691,10 +900,10 @@ pub(crate) fn synthesize_druglike_molecule(seed: u64, n_atoms: usize) -> Molecul
             cur[2] + 1.45 * step_dir[2] / norm,
         ];
         let z = match idx % 7 {
-            0 => 8, // O
-            3 => 7, // N
-            5 => 9, // F
-            _ => 6, // C
+            0 => 8,
+            3 => 7,
+            5 => 9,
+            _ => 6,
         };
         let parent = if idx == 6 {
             0

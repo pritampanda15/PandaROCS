@@ -8,6 +8,7 @@
 
 use std::f64::consts::PI;
 
+use crate::exclusion::CanonicalExclusion;
 use crate::gaussian::ConformerView;
 use crate::molecule::{ColorForceField, ColorType};
 
@@ -657,7 +658,7 @@ pub fn color_overlap_and_grad(
         let by0 = fit_conf.color_y[j];
         let bz0 = fit_conf.color_z[j];
         let bj = fit_conf.color_alpha[j];
-        let wj = fit_conf.color_weight[j];
+        let wj = fit_conf.color_weight[j] * cff.weights[tj as usize];
 
         let bx = r00 * bx0 + r01 * by0 + r02 * bz0 + tx;
         let by = r10 * bx0 + r11 * by0 + r12 * bz0 + ty;
@@ -686,7 +687,8 @@ pub fn color_overlap_and_grad(
             let delta = (bi * bj) / (bi + bj);
             let arg = -delta * d2;
             if arg > -20.0 {
-                let cij = m * ref_conf.color_weight[i] * wj * fast_exp_neg_f32(arg);
+                let wi = ref_conf.color_weight[i] * cff.weights[ti as usize];
+                let cij = m * wi * wj * fast_exp_neg_f32(arg);
                 ov_j += cij;
                 let coeff = -2.0 * delta * cij;
                 fx += coeff * dx;
@@ -734,4 +736,102 @@ pub fn color_overlap_only(
     cff: &ColorForceField,
 ) -> f64 {
     color_overlap_and_grad(ref_conf, fit_conf, rot, trans, cff).overlap
+}
+
+/// Computes smooth analytical Gaussian steric clash between a rigidly transformed fit conformer
+/// and receptor pocket exclusion spheres in the query's canonical frame.
+pub fn exclusion_overlap_and_grad(
+    excl: &CanonicalExclusion,
+    fit_conf: &ConformerView<'_>,
+    rot: &[[f64; 3]; 3],
+    trans: &[f64; 3],
+) -> OverlapGrad {
+    let ne = excl.x.len();
+    let nb = fit_conf.num_atoms;
+    if ne == 0 || nb == 0 {
+        return OverlapGrad::default();
+    }
+
+    let r00 = rot[0][0] as f32;
+    let r01 = rot[0][1] as f32;
+    let r02 = rot[0][2] as f32;
+    let r10 = rot[1][0] as f32;
+    let r11 = rot[1][1] as f32;
+    let r12 = rot[1][2] as f32;
+    let r20 = rot[2][0] as f32;
+    let r21 = rot[2][1] as f32;
+    let r22 = rot[2][2] as f32;
+    let tx = trans[0] as f32;
+    let ty = trans[1] as f32;
+    let tz = trans[2] as f32;
+
+    let mut overlap = 0.0f64;
+    let mut force = [0.0f64; 3];
+    let mut torque_mat = [[0.0f64; 3]; 3];
+
+    for j in 0..nb {
+        let bx0 = fit_conf.atom_x[j];
+        let by0 = fit_conf.atom_y[j];
+        let bz0 = fit_conf.atom_z[j];
+        let aj = fit_conf.atom_alpha[j];
+
+        let bx = r00 * bx0 + r01 * by0 + r02 * bz0 + tx;
+        let by = r10 * bx0 + r11 * by0 + r12 * bz0 + ty;
+        let bz = r20 * bx0 + r21 * by0 + r22 * bz0 + tz;
+
+        let mut ov_j = 0.0f32;
+        let mut fx = 0.0f32;
+        let mut fy = 0.0f32;
+        let mut fz = 0.0f32;
+
+        for e in 0..ne {
+            let dx = bx - excl.x[e];
+            let dy = by - excl.y[e];
+            let dz = bz - excl.z[e];
+            let d2 = dx * dx + dy * dy + dz * dz;
+            // Fast spatial cutoff: receptor clashes vanish beyond ~5 Å
+            if d2 > 25.0 {
+                continue;
+            }
+            let ae = excl.alpha[e];
+            let delta = (ae * aj) / (ae + aj);
+            let arg = -delta * d2;
+            if arg > -20.0 {
+                let eij = excl.weight[e] * fast_exp_neg_f32(arg);
+                ov_j += eij;
+                let coeff = -2.0 * delta * eij;
+                fx += coeff * dx;
+                fy += coeff * dy;
+                fz += coeff * dz;
+            }
+        }
+
+        let fx64 = fx as f64;
+        let fy64 = fy as f64;
+        let fz64 = fz as f64;
+        let bx0_64 = bx0 as f64;
+        let by0_64 = by0 as f64;
+        let bz0_64 = bz0 as f64;
+
+        overlap += ov_j as f64;
+        force[0] += fx64;
+        force[1] += fy64;
+        force[2] += fz64;
+
+        torque_mat[0][0] += fx64 * bx0_64;
+        torque_mat[0][1] += fx64 * by0_64;
+        torque_mat[0][2] += fx64 * bz0_64;
+        torque_mat[1][0] += fy64 * bx0_64;
+        torque_mat[1][1] += fy64 * by0_64;
+        torque_mat[1][2] += fy64 * bz0_64;
+        torque_mat[2][0] += fz64 * bx0_64;
+        torque_mat[2][1] += fz64 * by0_64;
+        torque_mat[2][2] += fz64 * bz0_64;
+    }
+
+    OverlapGrad {
+        overlap,
+        force,
+        torque_mat,
+    }
 }

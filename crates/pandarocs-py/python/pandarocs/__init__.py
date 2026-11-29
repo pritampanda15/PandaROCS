@@ -1,13 +1,26 @@
-"""PandaROCS: High-performance 3D Gaussian shape and pharmacophore ('color') virtual screener."""
+"""PandaROCS: Academic 3D Gaussian shape and pharmacophore ('color') virtual screener."""
 
-from ._pandarocs import AlignResult, Database, Molecule, ScreenHit, align, simd_backend
+from ._pandarocs import (
+    AlignResult,
+    Database,
+    EnrichmentMetrics,
+    Molecule,
+    ScreenHit,
+    align,
+    compute_enrichment,
+    simd_backend,
+)
+from .prep import prep_from_smiles
 
 __all__ = [
     "AlignResult",
     "Database",
+    "EnrichmentMetrics",
     "Molecule",
     "ScreenHit",
     "align",
+    "compute_enrichment",
+    "prep_from_smiles",
     "simd_backend",
 ]
-__version__ = "0.1.0"
+__version__ = "0.2.0"

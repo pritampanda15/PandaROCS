@@ -185,3 +185,24 @@ pub fn default_organic_valence(z: u8, formal_charge: i8) -> u8 {
 pub fn is_heavy(z: u8) -> bool {
     z > 1
 }
+
+/// Approximate single-bond covalent radius in Angstroms (used for bond perception when
+/// reconstructing 3D poses directly from `.prodb` databases).
+#[inline]
+pub fn covalent_radius(z: u8) -> f32 {
+    match z {
+        1 => 0.31,
+        5 => 0.84,
+        6 => 0.76,
+        7 => 0.71,
+        8 => 0.66,
+        9 => 0.57,
+        14 => 1.11,
+        15 => 1.07,
+        16 => 1.05,
+        17 => 1.02,
+        35 => 1.20,
+        53 => 1.39,
+        _ => 0.77,
+    }
+}

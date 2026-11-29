@@ -5,8 +5,8 @@ Thank you for your interest in contributing to **PandaROCS**!
 ## Development Setup
 
 ```bash
-git clone https://github.com/pandarocs/pandarocs.git
-cd pandarocs
+git clone https://github.com/pritampanda15/PandaROCS.git
+cd PandaROCS
 cargo test --workspace
 ```
 

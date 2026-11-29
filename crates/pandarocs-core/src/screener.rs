@@ -1,5 +1,8 @@
-//! Multi-threaded `rayon` virtual screening engine with exact Cauchy-Schwarz prefiltering
-//! and bounded top-K hit collection.
+//! Multi-threaded `rayon` virtual screening engine supporting:
+//! - Single-query and multi-query consensus screening (`Max`, `Mean`, `ReciprocalRank`)
+//! - Optional receptor pocket exclusion volumes
+//! - Exact Cauchy-Schwarz zero-false-negative prefiltering
+//! - Bounded top-K hit collection and best-conformer-per-molecule deduplication
 
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -7,14 +10,27 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
-use crate::gaussian::{cauchy_schwarz_max_tanimoto, ConformerRep};
+use crate::exclusion::CanonicalExclusion;
+use crate::gaussian::{cauchy_schwarz_max_tanimoto, compute_color_self_overlap, ConformerRep};
 use crate::math::RigidTransform;
+use crate::molecule::ColorForceField;
 use crate::optimizer::{
-    align_conformers, AlignConfig, AlignScratch, ScoreMetric, SimilarityScores,
+    align_conformers_with_exclusion, AlignConfig, AlignScratch, ScoreMetric, SimilarityScores,
 };
 use crate::store::ProdbStore;
 
-/// Screening options controlling filtering, deduplication, and ranking.
+/// Multi-query consensus fusion strategy when screening with >1 query conformers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ConsensusMode {
+    /// Take the highest score achieved against any query conformer (ROCS default).
+    Max,
+    /// Take the arithmetic mean score across all query conformers.
+    Mean,
+    /// Reciprocal Rank Fusion (`sum 1 / (60 + rank_q)`), robust across heterogeneous query sizes.
+    ReciprocalRank,
+}
+
+/// Screening options controlling filtering, deduplication, consensus fusion, and ranking.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScreenConfig {
     pub align: AlignConfig,
@@ -25,8 +41,10 @@ pub struct ScreenConfig {
     /// If true, keep only the highest-scoring conformer per base molecule (`mol_id`).
     pub best_per_mol: bool,
     /// If true, apply the mathematically exact Cauchy-Schwarz upper bound to skip conformers
-    /// that cannot mathematically reach `min_score` (or the current top-k cutoff).
+    /// that cannot mathematically reach `min_score`.
     pub use_cauchy_schwarz_prefilter: bool,
+    /// Consensus fusion strategy for multi-query screening.
+    pub consensus: ConsensusMode,
 }
 
 impl Default for ScreenConfig {
@@ -37,6 +55,7 @@ impl Default for ScreenConfig {
             min_score: 0.0,
             best_per_mol: true,
             use_cauchy_schwarz_prefilter: true,
+            consensus: ConsensusMode::Max,
         }
     }
 }
@@ -50,9 +69,10 @@ pub struct ScreenHit {
     pub mol_name: String,
     pub mol_id: u32,
     pub query_name: String,
+    pub best_query_index: usize,
     pub rank_score: f32,
     pub scores: SimilarityScores,
-    /// Rigid transform mapping original conformer coordinates into query's original frame.
+    /// Rigid transform mapping original conformer coordinates into the winning query's original frame.
     pub transform: RigidTransform,
 }
 
@@ -67,66 +87,83 @@ pub struct ScreenReport {
     pub conformers_per_sec: f64,
 }
 
-/// Screens a query `ConformerRep` against a memory-mapped `ProdbStore` in parallel across all CPU cores.
+/// Screens a single query `ConformerRep` against a memory-mapped `ProdbStore` in parallel.
 pub fn screen_prodb(
     query: &ConformerRep,
     store: &ProdbStore,
     config: &ScreenConfig,
 ) -> ScreenReport {
+    screen_prodb_multi(std::slice::from_ref(query), None, store, config)
+}
+
+/// Screens one or more query `ConformerRep`s (with optional per-query receptor exclusion volumes)
+/// against a memory-mapped `ProdbStore` in parallel across all CPU cores.
+pub fn screen_prodb_multi(
+    queries: &[ConformerRep],
+    exclusions: Option<&[Option<CanonicalExclusion>]>,
+    store: &ProdbStore,
+    config: &ScreenConfig,
+) -> ScreenReport {
     let t0 = Instant::now();
+    if queries.is_empty() || store.is_empty() {
+        return empty_report(store.len() as u64, t0.elapsed().as_secs_f64());
+    }
+
     let n = store.len();
-    let q_view = query.view();
     let records = store.records();
+    let q_views: Vec<_> = queries.iter().map(|q| q.view()).collect();
     let pruned_counter = AtomicU64::new(0);
     let evaluated_counter = AtomicU64::new(0);
 
-    // Parallel fold + reduce over mmap'd records with thread-local scratch & candidate buffers
-    let all_candidates: Vec<(usize, SimilarityScores, RigidTransform)> = (0..n)
+    let custom_color_weights =
+        config.align.scoring.color_ff.weights != ColorForceField::implicit_mills_dean().weights;
+
+    // Parallel evaluation over mmap'd records
+    let all_candidates: Vec<CandidateEval> = (0..n)
         .into_par_iter()
         .fold(
-            || {
-                (
-                    AlignScratch::default(),
-                    Vec::<(usize, SimilarityScores, RigidTransform)>::new(),
-                )
-            },
+            || (AlignScratch::default(), Vec::<CandidateEval>::new()),
             |(mut scratch, mut local), idx| {
                 let rec = &records[idx];
-
-                // Exact mathematically guaranteed zero-false-negative Cauchy-Schwarz upper bound
-                if config.use_cauchy_schwarz_prefilter && config.min_score > 0.0 {
-                    let ub = upper_bound_for_metric(
-                        config.align.rank_metric,
-                        q_view.self_shape_overlap,
-                        rec.self_shape_overlap,
-                        q_view.self_color_overlap,
-                        rec.self_color_overlap,
+                let mut fit_view = store.conformer_view(idx);
+                if custom_color_weights && fit_view.num_colors > 0 {
+                    fit_view.self_color_overlap = compute_color_self_overlap(
+                        fit_view.color_x,
+                        fit_view.color_y,
+                        fit_view.color_z,
+                        fit_view.color_alpha,
+                        fit_view.color_weight,
+                        fit_view.color_type,
+                        &config.align.scoring.color_ff,
                     );
-                    if ub < config.min_score {
-                        pruned_counter.fetch_add(1, Ordering::Relaxed);
-                        return (scratch, local);
-                    }
                 }
 
-                let fit_view = store.conformer_view(idx);
-                let res = align_conformers(&q_view, &fit_view, &config.align, &mut scratch);
+                if should_prune_multi(
+                    &q_views,
+                    rec.self_shape_overlap,
+                    fit_view.self_color_overlap,
+                    config,
+                ) {
+                    pruned_counter.fetch_add(1, Ordering::Relaxed);
+                    return (scratch, local);
+                }
+
+                let eval =
+                    eval_multi_query(idx, &q_views, exclusions, &fit_view, config, &mut scratch);
                 evaluated_counter.fetch_add(1, Ordering::Relaxed);
 
-                let score = config.align.rank_metric.extract(&res.scores);
-                if score >= config.min_score {
-                    local.push((idx, res.scores, res.canonical_transform));
-                    // Keep thread-local buffer bounded when screening millions of conformers
-                    let cap = (config.top_k.max(64)) * 8;
-                    if local.len() >= cap && !config.best_per_mol {
-                        local.sort_by(|a, b| {
-                            let sa = config.align.rank_metric.extract(&a.1);
-                            let sb = config.align.rank_metric.extract(&b.1);
-                            sb.total_cmp(&sa)
-                        });
-                        local.truncate(config.top_k.max(1));
+                if config.consensus == ConsensusMode::ReciprocalRank
+                    || eval.fused_score >= config.min_score
+                {
+                    local.push(eval);
+                    if config.consensus != ConsensusMode::ReciprocalRank && !config.best_per_mol {
+                        let cap = (config.top_k.max(64)) * 8;
+                        if local.len() >= cap {
+                            local.sort_by(|a, b| b.fused_score.total_cmp(&a.fused_score));
+                            local.truncate(config.top_k.max(1));
+                        }
                     }
                 }
-
                 (scratch, local)
             },
         )
@@ -136,9 +173,9 @@ pub fn screen_prodb(
             acc
         });
 
-    finalize_hits(
+    finalize_multi_hits(
         all_candidates,
-        query,
+        queries,
         |idx| {
             (
                 store.conformer_name(idx).to_string(),
@@ -155,19 +192,33 @@ pub fn screen_prodb(
     )
 }
 
-/// Screens a query `ConformerRep` against an in-memory slice of `ConformerRep`s in parallel.
+/// Screens a single query `ConformerRep` against an in-memory slice of `ConformerRep`s in parallel.
 pub fn screen_slice(
     query: &ConformerRep,
     library: &[ConformerRep],
     config: &ScreenConfig,
 ) -> ScreenReport {
+    screen_slice_multi(std::slice::from_ref(query), None, library, config)
+}
+
+/// Screens one or more query `ConformerRep`s (with optional per-query receptor exclusion volumes)
+/// against an in-memory slice of `ConformerRep`s in parallel.
+pub fn screen_slice_multi(
+    queries: &[ConformerRep],
+    exclusions: Option<&[Option<CanonicalExclusion>]>,
+    library: &[ConformerRep],
+    config: &ScreenConfig,
+) -> ScreenReport {
     let t0 = Instant::now();
+    if queries.is_empty() || library.is_empty() {
+        return empty_report(library.len() as u64, t0.elapsed().as_secs_f64());
+    }
+
     let n = library.len();
-    let q_view = query.view();
+    let q_views: Vec<_> = queries.iter().map(|q| q.view()).collect();
     let pruned_counter = AtomicU64::new(0);
     let evaluated_counter = AtomicU64::new(0);
 
-    // Assign deterministic mol_ids for best_per_mol deduplication
     let mut mol_ids: Vec<u32> = Vec::with_capacity(n);
     let mut map: HashMap<&str, u32> = HashMap::new();
     for c in library {
@@ -176,37 +227,30 @@ pub fn screen_slice(
         mol_ids.push(id);
     }
 
-    let all_candidates: Vec<(usize, SimilarityScores, RigidTransform)> = (0..n)
+    let all_candidates: Vec<CandidateEval> = (0..n)
         .into_par_iter()
         .fold(
-            || {
-                (
-                    AlignScratch::default(),
-                    Vec::<(usize, SimilarityScores, RigidTransform)>::new(),
-                )
-            },
+            || (AlignScratch::default(), Vec::<CandidateEval>::new()),
             |(mut scratch, mut local), idx| {
                 let fit = &library[idx];
-                if config.use_cauchy_schwarz_prefilter && config.min_score > 0.0 {
-                    let ub = upper_bound_for_metric(
-                        config.align.rank_metric,
-                        q_view.self_shape_overlap,
-                        fit.self_shape_overlap,
-                        q_view.self_color_overlap,
-                        fit.self_color_overlap,
-                    );
-                    if ub < config.min_score {
-                        pruned_counter.fetch_add(1, Ordering::Relaxed);
-                        return (scratch, local);
-                    }
+                if should_prune_multi(
+                    &q_views,
+                    fit.self_shape_overlap,
+                    fit.self_color_overlap,
+                    config,
+                ) {
+                    pruned_counter.fetch_add(1, Ordering::Relaxed);
+                    return (scratch, local);
                 }
 
-                let res = align_conformers(&q_view, &fit.view(), &config.align, &mut scratch);
+                let eval =
+                    eval_multi_query(idx, &q_views, exclusions, &fit.view(), config, &mut scratch);
                 evaluated_counter.fetch_add(1, Ordering::Relaxed);
 
-                let score = config.align.rank_metric.extract(&res.scores);
-                if score >= config.min_score {
-                    local.push((idx, res.scores, res.canonical_transform));
+                if config.consensus == ConsensusMode::ReciprocalRank
+                    || eval.fused_score >= config.min_score
+                {
+                    local.push(eval);
                 }
                 (scratch, local)
             },
@@ -217,9 +261,9 @@ pub fn screen_slice(
             acc
         });
 
-    finalize_hits(
+    finalize_multi_hits(
         all_candidates,
-        query,
+        queries,
         |idx| {
             (
                 library[idx].name.clone(),
@@ -236,10 +280,109 @@ pub fn screen_slice(
     )
 }
 
+struct CandidateEval {
+    idx: usize,
+    best_q_idx: usize,
+    fused_score: f32,
+    best_scores: SimilarityScores,
+    best_xform: RigidTransform,
+    per_query_scores: Vec<f32>,
+}
+
+fn eval_multi_query(
+    idx: usize,
+    q_views: &[crate::gaussian::ConformerView<'_>],
+    exclusions: Option<&[Option<CanonicalExclusion>]>,
+    fit_view: &crate::gaussian::ConformerView<'_>,
+    config: &ScreenConfig,
+    scratch: &mut AlignScratch,
+) -> CandidateEval {
+    let mut best_q = 0usize;
+    let mut best_val = f32::NEG_INFINITY;
+    let mut best_scores = SimilarityScores::default();
+    let mut best_xform = RigidTransform::identity();
+    let mut sum_val = 0.0f32;
+    let keep_per_q = config.consensus == ConsensusMode::ReciprocalRank && q_views.len() > 1;
+    let mut per_query_scores = if keep_per_q {
+        Vec::with_capacity(q_views.len())
+    } else {
+        Vec::new()
+    };
+
+    for (qi, qv) in q_views.iter().enumerate() {
+        let excl = exclusions
+            .and_then(|arr| arr.get(qi))
+            .and_then(|o| o.as_ref());
+        let res = align_conformers_with_exclusion(qv, fit_view, &config.align, excl, scratch);
+        let val = config.align.rank_metric.extract(&res.scores)
+            - config.align.clash_weight * res.scores.clash_score;
+        sum_val += val;
+        if keep_per_q {
+            per_query_scores.push(val);
+        }
+        if val > best_val {
+            best_val = val;
+            best_q = qi;
+            best_scores = res.scores;
+            best_xform = res.canonical_transform;
+        }
+    }
+
+    let fused_score = match config.consensus {
+        ConsensusMode::Max | ConsensusMode::ReciprocalRank => best_val,
+        ConsensusMode::Mean => sum_val / (q_views.len().max(1) as f32),
+    };
+
+    CandidateEval {
+        idx,
+        best_q_idx: best_q,
+        fused_score,
+        best_scores,
+        best_xform,
+        per_query_scores,
+    }
+}
+
+#[inline]
+fn should_prune_multi(
+    q_views: &[crate::gaussian::ConformerView<'_>],
+    fit_shape: f32,
+    fit_color: f32,
+    config: &ScreenConfig,
+) -> bool {
+    if !config.use_cauchy_schwarz_prefilter
+        || config.min_score <= 0.0
+        || config.consensus == ConsensusMode::ReciprocalRank
+    {
+        return false;
+    }
+    let mut max_ub = f32::NEG_INFINITY;
+    let mut sum_ub = 0.0f32;
+    for qv in q_views {
+        let ub = upper_bound_for_metric(
+            config.align.rank_metric,
+            qv.self_shape_overlap,
+            fit_shape,
+            qv.self_color_overlap,
+            fit_color,
+        );
+        if ub > max_ub {
+            max_ub = ub;
+        }
+        sum_ub += ub;
+    }
+    let effective_ub = match config.consensus {
+        ConsensusMode::Max => max_ub,
+        ConsensusMode::Mean => sum_ub / (q_views.len().max(1) as f32),
+        ConsensusMode::ReciprocalRank => f32::INFINITY,
+    };
+    effective_ub < config.min_score
+}
+
 #[allow(clippy::too_many_arguments)]
-fn finalize_hits<F>(
-    mut candidates: Vec<(usize, SimilarityScores, RigidTransform)>,
-    query: &ConformerRep,
+fn finalize_multi_hits<F>(
+    mut candidates: Vec<CandidateEval>,
+    queries: &[ConformerRep],
     meta_fn: F,
     config: &ScreenConfig,
     total_conformers: u64,
@@ -250,37 +393,66 @@ fn finalize_hits<F>(
 where
     F: Fn(usize) -> (String, String, u32, RigidTransform),
 {
-    candidates.sort_by(|a, b| {
-        let sa = config.align.rank_metric.extract(&a.1);
-        let sb = config.align.rank_metric.extract(&b.1);
-        sb.total_cmp(&sa)
-    });
+    // If Reciprocal Rank Fusion is selected with multiple queries, compute RRF scores across queries
+    if config.consensus == ConsensusMode::ReciprocalRank
+        && queries.len() > 1
+        && !candidates.is_empty()
+    {
+        let n_cand = candidates.len();
+        let mut rrf = vec![0.0f32; n_cand];
+        let mut order: Vec<usize> = (0..n_cand).collect();
+        for qi in 0..queries.len() {
+            order.sort_by(|&a, &b| {
+                let sa = candidates[a]
+                    .per_query_scores
+                    .get(qi)
+                    .copied()
+                    .unwrap_or(0.0);
+                let sb = candidates[b]
+                    .per_query_scores
+                    .get(qi)
+                    .copied()
+                    .unwrap_or(0.0);
+                sb.total_cmp(&sa)
+            });
+            for (rank0, &ci) in order.iter().enumerate() {
+                rrf[ci] += 1.0 / (60.0 + (rank0 as f32) + 1.0);
+            }
+        }
+        for (c, score) in candidates.iter_mut().zip(rrf) {
+            c.fused_score = score;
+        }
+    }
+
+    candidates.sort_by(|a, b| b.fused_score.total_cmp(&a.fused_score));
 
     let mut seen_mols: HashMap<u32, ()> = HashMap::new();
     let mut hits = Vec::with_capacity(config.top_k.min(candidates.len()));
 
-    for (idx, scores, can_xform) in candidates {
-        let (conf_name, mol_name, mol_id, fit_orig_to_can) = meta_fn(idx);
+    for c in candidates {
+        let (conf_name, mol_name, mol_id, fit_orig_to_can) = meta_fn(c.idx);
         if config.best_per_mol && seen_mols.contains_key(&mol_id) {
             continue;
         }
         seen_mols.insert(mol_id, ());
 
-        let orig_xform = query
+        let q = &queries[c.best_q_idx];
+        let orig_xform = q
             .orig_to_canonical
             .inverse()
-            .compose(&can_xform)
+            .compose(&c.best_xform)
             .compose(&fit_orig_to_can);
 
         hits.push(ScreenHit {
             rank: hits.len() + 1,
-            conf_index: idx,
+            conf_index: c.idx,
             conf_name,
             mol_name,
             mol_id,
-            query_name: query.name.clone(),
-            rank_score: config.align.rank_metric.extract(&scores),
-            scores,
+            query_name: q.name.clone(),
+            best_query_index: c.best_q_idx,
+            rank_score: c.fused_score,
+            scores: c.best_scores,
             transform: orig_xform,
         });
 
@@ -305,8 +477,17 @@ where
     }
 }
 
-/// Exact Cauchy-Schwarz upper bound for Tanimoto-family metrics (returns infinity for Tversky
-/// metrics where asymmetric weights could exceed Cauchy-Schwarz Tanimoto).
+fn empty_report(total: u64, elapsed_secs: f64) -> ScreenReport {
+    ScreenReport {
+        hits: Vec::new(),
+        total_conformers: total,
+        conformers_evaluated: 0,
+        conformers_pruned: 0,
+        elapsed_secs,
+        conformers_per_sec: 0.0,
+    }
+}
+
 #[inline]
 fn upper_bound_for_metric(metric: ScoreMetric, v_aa: f32, v_bb: f32, c_aa: f32, c_bb: f32) -> f32 {
     match metric {
