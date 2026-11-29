@@ -1,0 +1,41 @@
+name: Python Wheels
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/pandarocs-core/**"
+      - "crates/pandarocs-py/**"
+      - ".github/workflows/python.yml"
+  pull_request:
+    paths:
+      - "crates/pandarocs-core/**"
+      - "crates/pandarocs-py/**"
+  workflow_dispatch:
+
+jobs:
+  build-wheels:
+    name: Build wheel (${{ matrix.os }} / Python ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.10", "3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "crates/pandarocs-py -> target"
+      - name: Install maturin & build wheel
+        run: |
+          pip install --upgrade pip maturin
+          maturin build --release -m crates/pandarocs-py/Cargo.toml -o dist
+      - name: Install wheel and run example
+        run: |
+          pip install dist/*.whl
+          python examples/python_screen.py

@@ -1,0 +1,29 @@
+[package]
+name = "pandarocs-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Core analytical Gaussian 3D shape & pharmacophore alignment, SIMD kernels, and .prodb conformer store"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+bytemuck.workspace = true
+flate2.workspace = true
+memmap2.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+rand.workspace = true
+tempfile.workspace = true
+
+[[bench]]
+name = "screening_bench"
+harness = false

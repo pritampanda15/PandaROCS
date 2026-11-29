@@ -1,0 +1,50 @@
+cff-version: 1.2.0
+title: "PandaROCS: High-Performance 3D Gaussian Shape and Pharmacophore Virtual Screener in Rust"
+message: "If you use PandaROCS in academic research, please cite this software."
+type: software
+authors:
+  - name: "PandaROCS Contributors"
+version: 0.1.0
+date-released: 2026-11-28
+license-url: "https://github.com/pandarocs/pandarocs/blob/main/LICENSE"
+repository-code: "https://github.com/pandarocs/pandarocs"
+keywords:
+  - cheminformatics
+  - virtual-screening
+  - shape-similarity
+  - pharmacophore
+  - rocs
+  - scaffold-hopping
+  - rust
+  - simd
+references:
+  - type: article
+    authors:
+      - family-names: Grant
+        given-names: J. Andrew
+      - family-names: Gallardo
+        given-names: M. A.
+      - family-names: Pickup
+        given-names: Barry T.
+    title: "A fast method of molecular shape comparison: A simple application of a Gaussian description of molecular shape"
+    journal: "Journal of Computational Chemistry"
+    volume: 17
+    issue: 14
+    start: 1653
+    end: 1666
+    year: 1996
+  - type: article
+    authors:
+      - family-names: Hawkins
+        given-names: Paul C. D.
+      - family-names: Skillman
+        given-names: A. Geoffrey
+      - family-names: Nicholls
+        given-names: Anthony
+    title: "Comparison of Shape-Matching and Docking as Virtual Screening Tools"
+    journal: "Journal of Medicinal Chemistry"
+    volume: 50
+    issue: 1
+    start: 74
+    end: 82
+    year: 2007

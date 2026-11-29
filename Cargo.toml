@@ -1,0 +1,47 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/pandarocs-core",
+    "crates/pandarocs-cli",
+]
+exclude = [
+    "crates/pandarocs-py",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+authors = ["PandaROCS Contributors"]
+license-file = "LICENSE"
+repository = "https://github.com/pandarocs/pandarocs"
+homepage = "https://github.com/pandarocs/pandarocs"
+description = "High-performance 3D Gaussian shape and pharmacophore ('color') virtual screener in Rust"
+keywords = ["cheminformatics", "rocs", "shape-screening", "pharmacophore", "drug-discovery"]
+categories = ["science", "algorithms", "command-line-utilities"]
+
+[workspace.dependencies]
+anyhow = "1.0"
+bytemuck = { version = "1.19", features = ["derive"] }
+clap = { version = "4.5", features = ["derive"] }
+criterion = { version = "0.5", features = ["html_reports"] }
+flate2 = "1.0"
+memmap2 = "0.9"
+rand = "0.8"
+rayon = "1.10"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tempfile = "3.14"
+thiserror = "2.0"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+[profile.bench]
+opt-level = 3
+lto = "thin"
+debug = false

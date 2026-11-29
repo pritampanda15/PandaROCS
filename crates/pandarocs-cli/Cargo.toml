@@ -1,0 +1,23 @@
+[package]
+name = "pandarocs-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Command-line interface for PandaROCS 3D shape and pharmacophore screening"
+keywords.workspace = true
+categories.workspace = true
+
+[[bin]]
+name = "pandarocs"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+pandarocs-core = { path = "../pandarocs-core" }
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true

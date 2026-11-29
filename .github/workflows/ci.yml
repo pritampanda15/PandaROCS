@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt-and-clippy:
+    name: Format & Clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run test suite
+        run: cargo test --workspace -- --nocapture
+      - name: Build release binary and run CLI smoke test
+        run: |
+          cargo build --release --bin pandarocs
+          ./target/release/pandarocs align -q examples/data/ibuprofen_query.sdf -f examples/data/nsaid_panel.sdf
+          ./target/release/pandarocs index -i examples/data/nsaid_panel.sdf -o /tmp/ci_test.prodb
+          ./target/release/pandarocs info /tmp/ci_test.prodb
+          ./target/release/pandarocs screen -q examples/data/ibuprofen_query.sdf -d /tmp/ci_test.prodb
+          ./target/release/pandarocs bench -n 10000 --opt-mode combo

@@ -1,0 +1,48 @@
+PandaROCS Academic Research License (Non-Commercial Use Only)
+Version 1.0
+
+Copyright (c) 2026 PandaROCS Contributors. All rights reserved.
+
+1. GRANT OF ACADEMIC AND NON-COMMERCIAL LICENSE
+Permission is hereby granted, free of charge, to any individual or non-profit
+academic, educational, or public research institution ("Licensee") obtaining a
+copy of this software and associated documentation files (the "Software"), to
+use, copy, modify, and distribute the Software solely for Academic and
+Non-Commercial Research Purposes, subject to the following conditions:
+
+  a) "Academic and Non-Commercial Research Purposes" means teaching, academic
+     research, non-profit scientific investigation, and personal educational
+     study where the Software and any outputs or derivative works are not used
+     directly or indirectly for commercial advantage, monetary compensation,
+     for-profit drug discovery, proprietary pharmaceutical/biotech R&D, or
+     commercial SaaS/consulting services.
+
+  b) The above copyright notice, this permission notice, and the disclaimer
+     below shall be included in all copies or substantial portions of the
+     Software.
+
+  c) Any modified versions or derivative works distributed for Academic and
+     Non-Commercial Research Purposes must retain this same license and clearly
+     document modifications made to the Software.
+
+  d) Scientific publications, preprints, posters, or datasets produced using
+     the Software should cite PandaROCS as described in CITATION.cff.
+
+2. RESTRICTIONS ON COMMERCIAL USE
+Commercial use of the Software—including, without limitation, use by for-profit
+corporations, pharmaceutical or biotechnology companies, contract research
+organizations (CROs), or incorporation into commercial products or paid hosted
+services—is strictly prohibited under this License without a separate written
+Commercial License Agreement executed with the copyright holders.
+
+For commercial licensing inquiries, please open a discussion or contact the
+repository maintainers.
+
+3. DISCLAIMER OF WARRANTY AND LIMITATION OF LIABILITY
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
