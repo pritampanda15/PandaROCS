@@ -194,6 +194,10 @@ enum Commands {
         /// Optional custom color force field JSON file.
         #[arg(long)]
         color_ff: Option<PathBuf>,
+
+        /// Accelerate screening on hardware GPU via wgpu (Apple Metal / Vulkan / DirectX 12).
+        #[arg(long, default_value_t = false)]
+        gpu: bool,
     },
 
     /// Align two 3D molecules and report full ROCS similarity metrics + aligned SDF.
@@ -418,6 +422,7 @@ fn main() -> Result<()> {
             min_score,
             all_conformers,
             color_ff,
+            gpu,
         } => {
             let cff = load_color_ff(&color_ff)?;
             let queries = read_molecules_file(&query)
@@ -511,7 +516,34 @@ fn main() -> Result<()> {
                     .map(|q| ConformerRep::from_molecule(q, &scoring))
                     .collect::<pandarocs_core::Result<Vec<_>>>()?;
                 let excls = build_exclusions(&q_reps)?;
-                let report = screen_prodb_multi(&q_reps, excls.as_deref(), &store, &screen_cfg);
+                let report = if gpu && excls.is_none() && q_reps.len() == 1 {
+                    #[cfg(feature = "gpu")]
+                    {
+                        match pandarocs_core::GpuScreener::new() {
+                            Ok(screener) => {
+                                eprintln!(
+                                    "GPU Screening enabled: {} ({})",
+                                    screener.info.name, screener.info.backend
+                                );
+                                screener.screen_prodb(&q_reps[0], &store, &screen_cfg)?
+                            }
+                            Err(err) => {
+                                eprintln!("GPU unavailable ({err}); falling back to CPU SIMD.");
+                                screen_prodb_multi(&q_reps, excls.as_deref(), &store, &screen_cfg)
+                            }
+                        }
+                    }
+                    #[cfg(not(feature = "gpu"))]
+                    {
+                        eprintln!("Binary built without 'gpu' feature; using CPU SIMD.");
+                        screen_prodb_multi(&q_reps, excls.as_deref(), &store, &screen_cfg)
+                    }
+                } else {
+                    if gpu {
+                        eprintln!("Note: --gpu currently accelerates single-query non-receptor screening; using CPU SIMD.");
+                    }
+                    screen_prodb_multi(&q_reps, excls.as_deref(), &store, &screen_cfg)
+                };
 
                 let export = if aligned_sdf.is_some() {
                     let mut out_mols = Vec::with_capacity(report.hits.len());
@@ -541,7 +573,39 @@ fn main() -> Result<()> {
                     .par_iter()
                     .filter_map(|m| ConformerRep::from_molecule(m, &scoring).ok())
                     .collect();
-                let report = screen_slice_multi(&q_reps, excls.as_deref(), &lib_reps, &screen_cfg);
+                let report = if gpu && excls.is_none() && q_reps.len() == 1 {
+                    #[cfg(feature = "gpu")]
+                    {
+                        match pandarocs_core::GpuScreener::new() {
+                            Ok(screener) => {
+                                eprintln!(
+                                    "GPU Screening enabled: {} ({})",
+                                    screener.info.name, screener.info.backend
+                                );
+                                screener.screen_slice_report(&q_reps[0], &lib_reps, &screen_cfg)?
+                            }
+                            Err(err) => {
+                                eprintln!("GPU unavailable ({err}); falling back to CPU SIMD.");
+                                screen_slice_multi(
+                                    &q_reps,
+                                    excls.as_deref(),
+                                    &lib_reps,
+                                    &screen_cfg,
+                                )
+                            }
+                        }
+                    }
+                    #[cfg(not(feature = "gpu"))]
+                    {
+                        eprintln!("Binary built without 'gpu' feature; using CPU SIMD.");
+                        screen_slice_multi(&q_reps, excls.as_deref(), &lib_reps, &screen_cfg)
+                    }
+                } else {
+                    if gpu {
+                        eprintln!("Note: --gpu currently accelerates single-query non-receptor screening; using CPU SIMD.");
+                    }
+                    screen_slice_multi(&q_reps, excls.as_deref(), &lib_reps, &screen_cfg)
+                };
 
                 let export = if aligned_sdf.is_some() {
                     let mut out_mols = Vec::with_capacity(report.hits.len());

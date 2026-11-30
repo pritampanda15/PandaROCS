@@ -57,15 +57,46 @@ $$T(A, B) \le \frac{\sqrt{O_{AA} O_{BB}}}{O_{AA} + O_{BB} - \sqrt{O_{AA} O_{BB}}
 
 Evaluated in $O(1)$ directly from `.prodb` header records, any conformer whose exact upper bound falls below `--min-score` is skipped in nanoseconds with **zero false negatives**.
 
-## 6. `.prodb` Binary File Layout
+## 6. `.prodb` v2 Streaming Binary File Layout
 
-All multi-byte sections are 32-byte aligned for direct zero-copy `mmap` slicing via `bytemuck`:
+All multi-byte sections are 32-byte aligned for direct zero-copy `mmap` slicing via `bytemuck`, indexed in constant RAM via disk-backed streaming (`ProdbStreamBuilder`):
 
 ```
-[ 128-byte ProdbHeader ("PRODB001", version, counts, offsets, gaussian_p) ]
-[ 32-byte aligned ConformerRecord[num_conformers] (112 bytes each)        ]
-[ 32-byte aligned Atom SoA Pool: x[], y[], z[], alpha[], amp[] (f32)      ]
-[ 32-byte aligned Color SoA Pool: x[], y[], z[], alpha[], weight[] (f32)  ]
-[ 32-byte aligned Color Type Pool: type[] (u8)                            ]
-[ 32-byte aligned UTF-8 String Table (conformer & molecule names)         ]
+[ 128-byte ProdbHeader ("PRODB001", version=2, counts, offsets, gaussian_p) ]
+[ 32-byte aligned ConformerRecord[num_conformers] (112 bytes each)          ]
+[ 32-byte aligned Atom SoA Pool: x[], y[], z[], alpha[], amp[] (f32)        ]
+[ 32-byte aligned Color SoA Pool: x[], y[], z[], alpha[], weight[] (f32)    ]
+[ 32-byte aligned Color Type Pool: type[] (u8)                              ]
+[ 32-byte aligned Heavy-Atom Element Pool: elem[] (u8) — v2 3D recovery     ]
+[ 32-byte aligned UTF-8 String Table (conformer & molecule names)           ]
 ```
+
+Storing heavy-atom atomic numbers in v2 allows aligned 3D poses and covalent bonds (inferred via Bondi covalent radii) to be reconstructed directly out of `.prodb` without keeping original SDF/MOL2 files on disk.
+
+## 7. Receptor Pocket Exclusion Volumes (PDB & mmCIF)
+
+When a receptor binding pocket (`.pdb` or `.cif`/`.mmcif`) is supplied, heavy protein atoms within `pocket_cutoff` (default `6.0 Å`) of the query ligand (excluding waters) are transformed into the query's canonical frame and folded directly into the 7D quaternion BFGS objective:
+
+$$E_{\text{total}}(\mathbf{q}, \mathbf{t}) = V_{AB}(\mathbf{q}, \mathbf{t}) + \lambda_c C_{AB}(\mathbf{q}, \mathbf{t}) - \lambda_{\text{clash}} \sum_{j, e} w_e \exp\!\left(-\Delta_{je} \|\mathbf{b}_j - \mathbf{r}_e\|^2\right)$$
+
+with exact analytical steric clash forces and torques. In PandaROCS Studio, pocket residues are grouped by `(chain_id, res_seq, res_name)` for 3D side-chain stick rendering, floating residue labels, and H-bond / steric clash contact mapping.
+
+## 8. 3D-ROCS Gaussian Process Potency Predictor (`qsar.rs`)
+
+Given $N \ge 4$ labeled 3D training ligands carrying experimental `pIC50`, `pKi`, `pEC50`, `IC50_nM`, or `IC50_uM` values, PandaROCS computes the pairwise 3D alignment matrix and embeds each molecule into an empirical similarity feature vector:
+
+$$\boldsymbol{\phi}(x) = \left[T_{\text{shape}}(x, t_1), \dots, T_{\text{shape}}(x, t_N),\; 1.25\, T_{\text{color}}(x, t_1), \dots, 1.25\, T_{\text{color}}(x, t_N)\right] \in \mathbb{R}^{2N}$$
+
+A guaranteed positive-definite RBF Gaussian Process $K_{ij} = \sigma_f^2 \exp(-\|\boldsymbol{\phi}_i - \boldsymbol{\phi}_j\|^2 / 2\ell^2) + \sigma_n^2 \delta_{ij}$ is solved via Cholesky decomposition ($K = L L^T$), and $(\ell, \sigma_n^2)$ are selected automatically by exact analytical Leave-One-Out Cross-Validation (Rasmussen & Williams Eq. 5.12):
+
+$$\hat{y}_{-i} = y_i - \frac{[K^{-1}(\mathbf{y} - \bar{y})]_i}{[K^{-1}]_{ii}}, \qquad \sigma_{-i}^2 = \frac{1}{[K^{-1}]_{ii}}$$
+
+Predictions report `pIC50 ± σ`, `IC50`, estimated binding free energy $\Delta G \approx -1.364 \cdot \mathrm{pIC}_{50}\text{ kcal/mol}$ (298 K), optional receptor pocket steric clash penalties, and a 3-tier Applicability Domain (`High` $\ge 1.30$, `Moderate` $0.95\text{–}1.30$, `Low` $< 0.95$ nearest-neighbor `TanimotoCombo`).
+
+## 9. Cross-Platform GPU Compute Engine (`gpu.rs` / `rocs_gpu.wgsl`)
+
+Compiled via `wgpu` to native **Apple Metal**, **Vulkan**, and **DirectX 12**, each GPU workgroup (`@workgroup_size(64)`) assigns one conformer per thread across 65,536-conformer streaming chunks:
+
+1. Evaluates exact Grant & Pickup Shape + Mills-Dean Color overlaps over all 4 canonical inertial starts.
+2. Refines top start(s) in GPU registers using analytical SO(3) Lie-algebra torque ascent ($\boldsymbol{\tau} = \sum_j (R(\mathbf{q})\mathbf{b}_j^0) \times \mathbf{f}_j$, $\mathbf{q}_{k+1} = \mathrm{normalize}(\delta\mathbf{q}(\epsilon\boldsymbol{\tau}) \cdot \mathbf{q}_k)$) with backtracking line search.
+3. Supports exact Cauchy-Schwarz prefiltering and original-frame rigid transform composition for both `pandarocs screen --gpu` and `pandarocs bench --gpu`.

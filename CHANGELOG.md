@@ -2,10 +2,11 @@
 
 All notable changes to **PandaROCS** are documented in this file.
 
-## [0.2.0] - 2026-11-29
+## [1.0.0] - 2026-11-29
 
 ### Added
-- **Hardware GPU Compute Engine (`gpu.rs`, `rocs_gpu.wgsl`, `--gpu`)**: Cross-platform `wgpu` WGSL compute kernel running natively on **Apple Metal**, **Vulkan**, and **DirectX 12** with exact Grant & Pickup shape + Mills-Dean color overlap and analytical SO(3) Lie-algebra optimization — delivering **660k–674k conf/s (1M conformers in 1.5 s)** on Apple M4 Pro Metal, plus live GPU auto-detection and benchmark bar in PandaROCS Studio.
+- **Hardware GPU Compute Engine (`gpu.rs`, `rocs_gpu.wgsl`, `pandarocs screen --gpu`, `pandarocs bench --gpu`)**: Cross-platform `wgpu` WGSL compute kernel running natively on **Apple Metal**, **Vulkan**, and **DirectX 12** with exact Grant & Pickup shape + Mills-Dean color overlap and analytical SO(3) Lie-algebra optimization — delivering **660k–674k conf/s (1M conformers in 1.5 s)** on Apple M4 Pro Metal, plus live GPU auto-detection and benchmark bar in PandaROCS Studio.
+- **Cross-Platform Release Packaging (`release.yml`)**: Automated precompiled archives for macOS ARM64, Linux x86_64, and Windows x86_64 with bundled `LICENSE`, `README.md`, `CITATION.cff`, and `.sha256` checksums.
 - **Per-Sphere Query Pharmacophore Editing (vROCS-style)**: Click any individual Query pharmacophore sphere directly in 3D or inside the `Weights` modal to cycle `Normal (1×)` → `Required (2.5×)` → `Muted (0×)` with real-time re-alignment and 3D visual indicators.
 - **Official 4-Target DUD-E Virtual Screening Benchmark Suite (`examples/benchmark_dude.py`, `docs/BENCHMARKS.md`)**: Reproducible evaluation across `PGH2`, `ESR1`, `EGFR`, and `AA2AR` (114,563 conformers, 1,842 actives, mean Combo `ROC-AUC = 0.791`, `BEDROC(20) = 0.425`, `EF1% = 22.26×`) and head-to-head throughput comparison vs. RDKit `O3A`.
 - **3D-ROCS Gaussian Process Potency Prediction (`qsar.rs`, `pandarocs qsar`, `QsarModel`)**: Positive-definite RBF Gaussian Process over 3D shape + pharmacophore alignment profiles with analytical Rasmussen & Williams Eq. 5.12 Leave-One-Out Cross-Validation (`LOO Q²`, `RMSE`, `MAE`, `Spearman ρ`), posterior uncertainty (`± σ`), `IC50`, `ΔG (kcal/mol)`, steric pocket clash penalty, and 3-tier Applicability Domain (`High`/`Moderate`/`Low`). Includes a 12-compound COX-2 NSAID SAR demo (`examples/data/cox2_sar_train.sdf`).

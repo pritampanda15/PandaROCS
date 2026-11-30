@@ -27,4 +27,4 @@ __all__ = [
     "prep_from_smiles",
     "simd_backend",
 ]
-__version__ = "0.2.0"
+__version__ = "1.0.0"

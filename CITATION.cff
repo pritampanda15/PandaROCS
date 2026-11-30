@@ -6,7 +6,7 @@ authors:
   - family-names: Panda
     given-names: Pritam Kumar
     email: pritampkp15@gmail.com
-version: 0.2.0
+version: 1.0.0
 date-released: 2026-11-29
 license-url: "https://github.com/pritampanda15/PandaROCS/blob/main/LICENSE"
 repository-code: "https://github.com/pritampanda15/PandaROCS"

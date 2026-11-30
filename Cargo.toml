@@ -9,7 +9,7 @@ exclude = [
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "1.0.0"
 edition = "2021"
 rust-version = "1.78"
 authors = ["Pritam Kumar Panda <pritampkp15@gmail.com>"]

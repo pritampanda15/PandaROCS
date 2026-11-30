@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "pandarocs"
-version = "0.2.0"
+version = "1.0.0"
 description = "High-performance 3D Gaussian shape and pharmacophore ('color') virtual screener (Academic & Non-Commercial Research Only)"
 readme = "README.md"
 requires-python = ">=3.9"

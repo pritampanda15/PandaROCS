@@ -19,7 +19,7 @@
 
 3D ligand-based shape + pharmacophore ("color") screening is a cornerstone of hit finding, bioisostere replacement, and scaffold hopping—yet commercial suites like OpenEye ROCS / vROCS carry steep licensing fees, while RDKit's 3D alignment (`O3A` / `rdShapeHelpers`) is orders of magnitude too slow for multi-million conformer libraries.
 
-**PandaROCS v0.2** delivers the complete ROCS + vROCS workflow for academic drug discovery in a single zero-dependency Rust binary + Python package:
+**PandaROCS v1.0** delivers the complete ROCS + vROCS + FastROCS workflow for academic drug discovery in a single zero-dependency Rust binary + Python package:
 
 1. **Analytical Grant & Pickup (1996) Gaussian Volume Overlap** + **ROCS Implicit Mills-Dean 6-Feature Pharmacophore ("Color") Force Field** (`Donor`, `Acceptor`, `Cation`, `Anion`, `Hydrophobe`, `Ring`) perceived directly from SDF/MOL2 graphs, with both global type sliders and **true vROCS per-sphere Query editing** (click any Query pharmacophore ring in 3D to toggle `Required 2.5×`, `Normal 1×`, or `Muted 0×`).
 2. **3D Binding-Pocket Residue Mapping & Exclusion Volumes (`.pdb` / `.cif`)**: Smooth analytical Gaussian steric clash penalties folded directly into the 7D quaternion BFGS objective, paired with interactive 3D side-chain stick rendering, floating residue badges (`ARG120`, `TYR355`, `SER530`, etc.), dashed H-bond & clash distance lines, and a live **Pocket Residue Map**.
@@ -132,8 +132,12 @@ pandarocs index -i part1.sdf.gz part2.sdf.gz -o library.prodb --chunk-size 10000
 pandarocs info library.prodb
 ```
 
-**Screen with optional multi-query consensus & receptor pocket exclusion volumes:**
+**Screen with optional GPU acceleration (`--gpu`), multi-query consensus & receptor pocket exclusion volumes:**
 ```bash
+# GPU-accelerated screening on Apple Metal / Vulkan / DirectX 12
+pandarocs screen -q query.sdf -d library.prodb --gpu -o hits.tsv --aligned-sdf top_hits.sdf
+
+# CPU SIMD multi-query consensus + receptor pocket exclusion volumes
 pandarocs screen \
   -q query_ligands.sdf \
   -d library.prodb \
@@ -193,7 +197,7 @@ for pred in qsar.predict(pandarocs.Molecule.from_file("examples/data/nsaid_panel
 
 ## Feature Comparison
 
-| Capability | PandaROCS v0.2 | RDKit (`O3A` / `rdShapeHelpers`) | OpenEye ROCS + vROCS (CPU) |
+| Capability | PandaROCS v1.0 | RDKit (`O3A` / `rdShapeHelpers`) | OpenEye ROCS + vROCS (CPU) |
 | :--- | :---: | :---: | :---: |
 | Analytical Grant & Pickup Gaussian overlap | Yes | Approximate / grid | Yes |
 | 6-feature Mills-Dean color force field + custom weights | Yes (built-in + UI + JSON) | Crippen / custom | Yes |
@@ -257,7 +261,7 @@ If you use PandaROCS in academic publications, please cite it via [CITATION.cff]
   title   = {PandaROCS: High-Performance 3D Gaussian Shape and Pharmacophore Virtual Screener in Rust},
   author  = {Panda, Pritam Kumar},
   year    = {2026},
-  version = {0.2.0},
+  version = {1.0.0},
   url     = {https://github.com/pritampanda15/PandaROCS}
 }
 ```

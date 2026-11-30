@@ -12,26 +12,64 @@ jobs:
   build-release:
     name: Build ${{ matrix.target }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
-            asset: pandarocs-linux-x86_64.tar.gz
+            bin: pandarocs
+            archive: pandarocs-linux-x86_64.tar.gz
+            pkg: tar
           - os: macos-latest
             target: aarch64-apple-darwin
-            asset: pandarocs-macos-arm64.tar.gz
+            bin: pandarocs
+            archive: pandarocs-macos-arm64.tar.gz
+            pkg: tar
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin: pandarocs.exe
+            archive: pandarocs-windows-x86_64.zip
+            pkg: zip
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
       - name: Build release binary
         run: cargo build --release --bin pandarocs --target ${{ matrix.target }}
-      - name: Package binary
+      - name: Package binary + license + docs (Unix)
+        if: matrix.pkg == 'tar'
+        shell: bash
         run: |
-          tar -czf ${{ matrix.asset }} -C target/${{ matrix.target }}/release pandarocs
-      - name: Upload release asset
+          mkdir -p staging/pandarocs
+          cp target/${{ matrix.target }}/release/${{ matrix.bin }} staging/pandarocs/
+          cp LICENSE README.md CITATION.cff staging/pandarocs/
+          tar -czf ${{ matrix.archive }} -C staging pandarocs
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum ${{ matrix.archive }} > ${{ matrix.archive }}.sha256
+          else
+            shasum -a 256 ${{ matrix.archive }} > ${{ matrix.archive }}.sha256
+          fi
+      - name: Package binary + license + docs (Windows)
+        if: matrix.pkg == 'zip'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path staging/pandarocs | Out-Null
+          Copy-Item target/${{ matrix.target }}/release/${{ matrix.bin }} staging/pandarocs/
+          Copy-Item LICENSE, README.md, CITATION.cff staging/pandarocs/
+          Compress-Archive -Path staging/pandarocs -DestinationPath ${{ matrix.archive }} -Force
+          $hash = (Get-FileHash ${{ matrix.archive }} -Algorithm SHA256).Hash.ToLower()
+          "$hash  ${{ matrix.archive }}" | Out-File -Encoding ascii "${{ matrix.archive }}.sha256"
+      - name: Upload release assets
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.asset }}
+          generate_release_notes: true
+          body: |
+            > **Strictly for Academic & Non-Commercial Research Only.** Commercial use is prohibited without a separate commercial license agreement. See bundled `LICENSE`.
+
+            Precompiled single-file binaries for **macOS (Apple Silicon ARM64)**, **Linux (x86_64)**, and **Windows (x86_64)** with embedded Apple HIG / Liquid Glass Studio (`pandarocs ui`), SIMD NEON/AVX2+FMA kernels, and `wgpu` Metal/Vulkan/DirectX 12 GPU compute support.
+          files: |
+            ${{ matrix.archive }}
+            ${{ matrix.archive }}.sha256
