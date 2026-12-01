@@ -695,9 +695,11 @@
   }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+  @media (max-width: 1380px) {
+    .hw-pill { display: none; }
+  }
   @media (max-width: 1120px) {
     .workspace { grid-template-columns: 265px 1fr 300px; }
-    .hw-pill { display: none; }
   }
 </style>
 </head>
@@ -2826,7 +2828,8 @@
   });
 
   $("btnResetSpheres").addEventListener("click", () => {
-    state.queryFeatureScales = [];
+    const qm = state.queries3d[0];
+    state.queryFeatureScales = qm && qm.colors ? qm.colors.map(() => 1.0) : [];
     renderQuerySphereChips();
     showToast("Reset all Query pharmacophore spheres to 1×");
   });
@@ -2834,6 +2837,8 @@
   $("btnApplyWeights").addEventListener("click", () => {
     $("weightsModal").classList.remove("open");
     showToast("Updated pharmacophore weights");
+    const curHit = state.hits[state.selectedIdx];
+    if (curHit) state.preferredSelectName = curHit.name;
     if (state.queryText && hasValidLibrary()) runScreen();
   });
 
